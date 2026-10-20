@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Juego Retro - Carta de Amor</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; touch-action: none; font-family: monospace; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        canvas { display: block; image-rendering: pixelated; }
+
+        /* --- PANTALLA DE INICIO --- */
+        #start-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: #1a1a1a; color: #fff; z-index: 100000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; box-sizing: border-box; }
+        #start-screen h1 { color: #f1c40f; font-size: 40px; text-shadow: 3px 3px 0 #000; margin-bottom: 10px; }
+        #start-screen p { font-size: 18px; color: #ccc; margin-bottom: 30px; }
+        #start-btn { background: #2ecc71; color: white; font-size: 28px; font-weight: bold; padding: 15px 40px; border: 4px solid white; border-radius: 10px; cursor: pointer; box-shadow: 0 6px 0 #1e8449; transition: all 0.1s; font-family: monospace; }
+        #start-btn:active { transform: translateY(6px); box-shadow: 0 0 0 #1e8449; }
+        .rotate-icon { font-size: 50px; margin-bottom: 20px; animation: spin 3s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } 100% { transform: rotate(0deg); } }
+
+        /* --- BLOQUEO VERTICAL --- */
+        #rotate-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: #1a1a1a; color: #fff; z-index: 99999; display: none; flex-direction: column; justify-content: center; align-items: center; font-family: sans-serif; text-align: center; padding: 20px; box-sizing: border-box; }
+        #rotate-overlay .icon { font-size: 80px; margin-bottom: 20px; animation: spin 3s linear infinite; }
+        #rotate-overlay h1 { margin: 0; font-size: 28px; color: #f1c40f; }
+        #rotate-overlay p { font-size: 18px; color: #ccc; margin-top: 10px; }
+        @media (orientation: portrait) { .playing #rotate-overlay { display: flex; } }
+
+        /* --- JUEGO --- */
+        .controls { position: absolute; bottom: 20px; left: 20px; display: grid; grid-template-columns: 60px 60px 60px; grid-template-rows: 60px 60px 60px; gap: 5px; z-index: 100; opacity: 0.8; }
+        .btn { background-color: rgba(0,0,0,0.6); border: 2px solid #fff; border-radius: 10px; color: #fff; font-size: 24px; display: flex; justify-content: center; align-items: center; user-select: none; -webkit-user-select: none; font-weight: bold; }
+        .btn:active { background-color: rgba(255,255,255,0.5); }
+        #btn-up { grid-column: 2; grid-row: 1; } #btn-down { grid-column: 2; grid-row: 3; }
+        #btn-left { grid-column: 1; grid-row: 2; } #btn-right { grid-column: 3; grid-row: 2; }
+
+        #clock-panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(10, 20, 30, 0.95); border: 4px solid #f1c40f; border-radius: 15px; padding: 20px 30px; color: #fff; text-align: center; z-index: 300; display: none; box-shadow: 0 0 20px rgba(241, 196, 15, 0.6); font-family: 'Courier New', monospace; min-width: 280px; }
+        #clock-panel h2 { margin: 0 0 15px 0; color: #f1c40f; font-size: 24px; letter-spacing: 2px; }
+        .clock-row { display: flex; justify-content: space-between; margin: 10px 0; font-size: 20px; border-bottom: 1px dashed #555; padding-bottom: 5px; }
+        .clock-row:last-child { border-bottom: none; }
+        .country { color: #e74c3c; font-weight: bold; }
+        .time { color: #2ecc71; font-weight: bold; }
+        #close-clock { margin-top: 15px; background: #c0392b; color: white; border: 2px solid #fff; padding: 8px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; font-family: sans-serif; }
+
+        #interact-container { position: absolute; bottom: 100px; width: 100%; text-align: center; display: none; z-index: 200; }
+        #interact-btn { background: #f1c40f; color: #333; font-size: 18px; padding: 12px 20px; border: 2px solid #fff; border-radius: 8px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.5); font-family: sans-serif; animation: pulse 1.5s infinite; }
+        
+        #sleep-container { position: absolute; bottom: 100px; width: 100%; text-align: center; display: none; z-index: 200; }
+        #sleep-btn { background: #9b59b6; color: #fff; font-size: 18px; padding: 12px 20px; border: 2px solid #fff; border-radius: 8px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.5); font-family: sans-serif; animation: pulse 1.5s infinite; }
+
+        #chest-interact-container { position: absolute; display: none; z-index: 200; transform: translate(-50%, -120%); }
+        #chest-interact-btn { background: #e67e22; color: white; font-size: 14px; padding: 8px 12px; border: 2px solid #fff; border-radius: 8px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.5); font-family: sans-serif; animation: pulse 1.5s infinite; white-space: nowrap; }
+        #chest-interact-btn.opened { background: #27ae60; animation: none; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        #transition-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: black; z-index: 999; display: none; opacity: 0; transition: opacity 2s ease-in-out; flex-direction: column; justify-content: center; align-items: center; }
+        #transition-text { color: white; font-size: 40px; font-family: 'Courier New', monospace; font-weight: bold; letter-spacing: 5px; animation: sleepAnim 1.5s infinite; }
+        @keyframes sleepAnim { 0% { opacity: 0.3; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0.3; transform: scale(0.9); } }
+
+        @media (min-width: 1024px) { .controls { display: none; } }
+
+        /* --- MODAL DE LA CARTA --- */
+        #letter-modal {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.7); z-index: 500;
+            display: none; justify-content: center; align-items: center;
+            padding: 20px; box-sizing: border-box;
+        }
+        .letter-content {
+            background-color: #fdf5e6; color: #3e2723; padding: 30px; border-radius: 10px;
+            border: 4px solid #d7ccc8; box-shadow: 0 10px 25px rgba(0,0,0,0.5), inset 0 0 20px rgba(139, 69, 19, 0.1);
+            max-width: 500px; text-align: center; font-family: 'Georgia', serif; position: relative;
+            animation: popIn 0.5s ease-out;
+        }
+        .letter-content::before { content: "❤️"; position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 30px; background: #e74c3c; border-radius: 50%; padding: 5px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .letter-content p { font-size: 18px; line-height: 1.6; margin: 20px 0; font-style: italic; }
+        .letter-content h3 { margin-top: 0; color: #8b4513; font-family: 'Courier New', monospace; }
+        #close-letter { background: #8b4513; color: white; border: 2px solid #3e2723; padding: 10px 20px; font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer; font-family: sans-serif; transition: background 0.2s; }
+        #close-letter:active { background: #5d2e0c; }
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <audio id="bg-music" src="musica.mp3" loop></audio>
+    
+    <div id="start-screen">
+        <div class="rotate-icon">📱</div>
+        <h1>JUEGO RETRO</h1>
+        <p>Para una mejor experiencia,<br>pon tu teléfono en <b>HORIZONTAL</b> ↔️</p>
+        <button id="start-btn">▶ START</button>
+    </div>
+
+    <div id="rotate-overlay">
+        <div class="icon">📱</div>
+        <h1>Gira tu dispositivo</h1>
+        <p>Este juego solo se puede jugar en modo horizontal</p>
+    </div>
+
+    <div id="transition-overlay">
+        <div id="transition-text">Zzz...</div>
+    </div>
+
+    <!-- MODAL DE LA CARTA -->
+    <div id="letter-modal">
+        <div class="letter-content">
+            <h3>Para mi querida Larissa:</h3>
+            <p>
+                Eres lo mejor que ha podido llegar a mi vida. No sé qué sería sin ti; 
+                solo puedo contemplar tu rostro, ver tus ojos que tienen una profundidad enorme. 
+                Tu sonrisa genuina alumbra la habitación, y tu personalidad alegre parece 
+                que puede hasta revivir esa flor que se ha marchitado.
+            </p>
+            <button id="close-letter">Cerrar Carta</button>
+        </div>
+    </div>
+
+    <div id="clock-panel">
+        <h2>🕒 HORA MUNDIAL</h2>
+        <div class="clock-row"><span class="country">🇲🇽 México</span><span class="time" id="time-mexico">--:--:--</span></div>
+        <div class="clock-row"><span class="country">🇨🇱 Chile</span><span class="time" id="time-chile">--:--:--</span></div>
+        <button id="close-clock">Cerrar</button>
+    </div>
+
+    <div id="interact-container"><button id="interact-btn">💡 Apagar Lámpara (E)</button></div>
+    <div id="sleep-container"><button id="sleep-btn">💤 Dormir (Ir al Juego)</button></div>
+    
+    <div id="chest-interact-container">
+        <button id="chest-interact-btn">🔓 Abrir Cofre</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls">
+        <div id="btn-up" class="btn">▲</div>
+        <div id="btn-left" class="btn">◀</div>
+        <div id="btn-right" class="btn">▶</div>
+        <div id="btn-down" class="btn">▼</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const bgMusic = document.getElementById('bg-music');
+
+        let gameStarted = false;
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').style.display = 'none';
+            document.body.classList.add('playing'); 
+            gameStarted = true;
+            bgMusic.volume = 0.4; 
+            bgMusic.play().catch(e => console.log("Audio bloqueado", e));
+            if (imgLoaded && charLoaded) start();
+        });
+
+        const roomImage = new Image(); roomImage.src = 'imagen_piso.jpg';
+        const charImage = new Image(); charImage.src = 'personaje_def.png';
+
+        let imgLoaded = false;
+        let charLoaded = false;
+        let started = false;
+        let sheet = null;
+        let isTransitioning = false;
+
+        let isLampOn = true;
+        let nearLamp = false;
+        const interactContainer = document.getElementById('interact-container');
+        const interactBtn = document.getElementById('interact-btn');
+
+        let nearClock = false;
+        const clockPanel = document.getElementById('clock-panel');
+        const timeMexicoEl = document.getElementById('time-mexico');
+        const timeChileEl = document.getElementById('time-chile');
+        let clockInterval = null;
+
+        let nearBed = false;
+        const sleepContainer = document.getElementById('sleep-container');
+        const transitionOverlay = document.getElementById('transition-overlay');
+
+        // Variables del Cofre y Carta
+        let isChestOpen = false;
+        let nearChest = false;
+        const chestInteractContainer = document.getElementById('chest-interact-container');
+        const chestInteractBtn = document.getElementById('chest-interact-btn');
+        const letterModal = document.getElementById('letter-modal');
+
+        document.getElementById('close-clock').addEventListener('click', () => {
+            clockPanel.style.display = 'none';
+            nearClock = false;
+        });
+
+        const CHAR_HEIGHT_PCT = 0.14;
+        const player = { x: 50, y: 88, radius: 2.2, direction: 'down', animFrame: 0, animTimer: 0 };
+        const speed = 0.8;
+
+        const WALK = {
+            up:    [[0,0], [0,2], [0,0], [3,1]],
+            right: [[1,1], [2,1], [0,1], [2,1]],
+            left:  [[1,0], [3,0], [2,0], [3,0]],
+            down:  [[1,2], [2,2], [1,2], [3,2]]
+        };
+
+        let frameBoxes = {}; let refHeight = 1;
+
+        const obstacles = [
+            { x: 0,    y: 0,    w: 10.3, h: 100 },
+            { x: 89,   y: 0,    w: 11,   h: 100 },
+            { x: 0,    y: 0,    w: 100,  h: 26 },
+            { x: 0,    y: 95,   w: 100,  h: 5 },
+            { x: 11.8, y: 22,   w: 28.7, h: 18.8 }, // 4 Cama
+            { x: 44,   y: 22,   w: 12,   h: 16 },   // 5 Reloj
+            { x: 77,   y: 22,   w: 7,    h: 16.5 }, // 6 Lámpara
+            { x: 11.8, y: 57,   w: 12.5, h: 23.5 }, // 7 Tocador
+            { x: 42.5, y: 57,   w: 14.5, h: 12.5 }, // 8 Cofre
+            { x: 58.2, y: 51,   w: 14.5, h: 17 },   // 9 Estufa
+            { x: 72.6, y: 57,   w: 16.4, h: 10.5 }  // 10 Yunque
+        ];
+
+        const clockBox = obstacles[5];
+        const clockCenterX = clockBox.x + clockBox.w / 2;
+        const clockCenterY = clockBox.y + clockBox.h / 2;
+        const CLOCK_INTERACT_DISTANCE = 12;
+
+        const lampBox = obstacles[6];
+        const lampCenterX = lampBox.x + lampBox.w / 2;
+        const lampCenterY = lampBox.y + lampBox.h / 2;
+        const LAMP_INTERACT_DISTANCE = 12;
+
+        const bedBox = obstacles[4];
+        const bedCenterX = bedBox.x + bedBox.w / 2;
+        const bedCenterY = bedBox.y + bedBox.h / 2;
+        const BED_INTERACT_DISTANCE = 15;
+
+        const chestBox = obstacles[8];
+        const chestCenterX = chestBox.x + chestBox.w / 2;
+        const chestCenterY = chestBox.y + chestBox.h / 2;
+        const CHEST_INTERACT_DISTANCE = 12;
+
+        // Evento al hacer clic en el botón del cofre
+        chestInteractBtn.addEventListener('click', () => {
+            if(nearChest) {
+                if(!isChestOpen) {
+                    isChestOpen = true;
+                    chestInteractBtn.innerText = "📜 Leer Carta";
+                    chestInteractBtn.classList.add('opened');
+                }
+                letterModal.style.display = 'flex'; // Mostrar la carta
+            }
+        });
+
+        // Evento para cerrar la carta
+        document.getElementById('close-letter').addEventListener('click', () => {
+            letterModal.style.display = 'none';
+        });
+
+        document.getElementById('sleep-btn').addEventListener('click', () => {
+            if (isTransitioning) return;
+            isTransitioning = true;
+            sleepContainer.style.display = 'none';
+            interactContainer.style.display = 'none';
+            clockPanel.style.display = 'none';
+            chestInteractContainer.style.display = 'none';
+            transitionOverlay.style.display = 'flex';
+            
+            setTimeout(() => { transitionOverlay.style.opacity = '1'; }, 50);
+            setTimeout(() => { window.location.href = 'juego.html'; }, 2500); 
+        });
+
+        function updateClocks() {
+            const now = new Date();
+            const formatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+            try {
+                timeMexicoEl.innerText = new Intl.DateTimeFormat('es-MX', { ...formatOptions, timeZone: 'America/Mexico_City' }).format(now);
+                timeChileEl.innerText = new Intl.DateTimeFormat('es-CL', { ...formatOptions, timeZone: 'America/Santiago' }).format(now);
+            } catch (e) {}
+        }
+
+        function removeBackground(imgElement) {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = imgElement.width; tempCanvas.height = imgElement.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(imgElement, 0, 0);
+            try {
+                const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+                const data = imgData.data; const w = tempCanvas.width; const h = tempCanvas.height;
+                const bgR = data[0], bgG = data[1], bgB = data[2]; const tolerance = 35;
+                const isBg = (i) => Math.abs(data[i] - bgR) < tolerance && Math.abs(data[i + 1] - bgG) < tolerance && Math.abs(data[i + 2] - bgB) < tolerance;
+                const visited = new Uint8Array(w * h); const stack = new Int32Array(w * h); let sp = 0;
+                const push = (x, y) => { if (x < 0 || x >= w || y < 0 || y >= h) return; const i = y * w + x; if (visited[i]) return; visited[i] = 1; stack[sp++] = i; };
+                push(0, 0); push(w - 1, 0); push(0, h - 1); push(w - 1, h - 1);
+                while (sp > 0) {
+                    const i = stack[--sp]; const p = i * 4;
+                    if (!isBg(p)) continue; data[p + 3] = 0;
+                    const x = i % w, y = (i / w) | 0; push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+                }
+                tempCtx.putImageData(imgData, 0, 0); return tempCanvas;
+            } catch (e) { return imgElement; }
+        }
+
+        function buildFrames(src) {
+            frameBoxes = {}; const sw = src.width, sh = src.height; const cw = sw / 4, ch = sh / 4;
+            let data = null;
+            try {
+                const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+                const cx = c.getContext('2d'); cx.drawImage(src, 0, 0); data = cx.getImageData(0, 0, sw, sh).data;
+            } catch (e) { data = null; }
+            const used = new Set(); Object.values(WALK).forEach(list => list.forEach(f => used.add(f.join(','))));
+            let maxH = 1;
+            used.forEach(key => {
+                const [r, c] = key.split(',').map(Number);
+                const x0 = Math.floor(c * cw), y0 = Math.floor(r * ch); const x1 = Math.floor((c + 1) * cw), y1 = Math.floor((r + 1) * ch);
+                let minX = x1, minY = y1, maxX = x0, maxY = y0, found = false;
+                if (data) {
+                    for (let y = y0; y < y1; y++) {
+                        for (let x = x0; x < x1; x++) {
+                            if (data[(y * sw + x) * 4 + 3] > 128) {
+                                if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; found = true;
+                            }
+                        }
+                    }
+                }
+                if (!found) { minX = x0; minY = y0; maxX = x1 - 1; maxY = y1 - 1; }
+                const box = { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+                frameBoxes[key] = box; if (box.h > maxH) maxH = box.h;
+            });
+            refHeight = maxH;
+        }
+
+        function setSheet(img) { sheet = removeBackground(img); buildFrames(sheet); }
+
+        function toggleLamp() {
+            if (nearLamp && !isTransitioning) {
+                isLampOn = !isLampOn;
+                interactBtn.innerText = isLampOn ? '💡 Apagar Lámpara (E)' : '🔌 Encender Lámpara (E)';
+            }
+        }
+
+        interactBtn.addEventListener('click', toggleLamp);
+        interactBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleLamp(); }, {passive: false});
+
+        function resize() {
+            if (!imgLoaded) return;
+            const imgRatio = roomImage.width / roomImage.height;
+            let w = window.innerWidth; let h = window.innerHeight;
+            if (w / h > imgRatio) w = h * imgRatio; else h = w / imgRatio;
+            canvas.width = w; canvas.height = h;
+        }
+        window.addEventListener('resize', resize);
+
+        function start() {
+            if (started || !gameStarted) return;
+            started = true;
+            resize();
+            animate();
+        }
+
+        roomImage.onload = () => { imgLoaded = true; if (charLoaded) start(); };
+        charImage.onload = () => { setSheet(charImage); charLoaded = true; if (imgLoaded) start(); };
+
+        const keys = {};
+        window.addEventListener('keydown', (e) => { 
+            keys[e.code] = true; 
+            if (!isTransitioning && (e.code === 'KeyE' || e.code === 'Space')) toggleLamp();
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        const moveState = { up: false, down: false, left: false, right: false };
+        function setupBtn(id, dir) {
+            const btn = document.getElementById(id);
+            const on = (e) => { e.preventDefault(); if(!isTransitioning) moveState[dir] = true; };
+            const off = (e) => { e.preventDefault(); moveState[dir] = false; };
+            btn.addEventListener('touchstart', on, { passive: false });
+            btn.addEventListener('touchend', off, { passive: false });
+            btn.addEventListener('touchcancel', off, { passive: false });
+            btn.addEventListener('mousedown', on); btn.addEventListener('mouseup', off); btn.addEventListener('mouseleave', off);
+        }
+        setupBtn('btn-up', 'up'); setupBtn('btn-down', 'down');
+        setupBtn('btn-left', 'left'); setupBtn('btn-right', 'right');
+
+        function checkCollision(newX, newY) {
+            const r = player.radius; const aspect = canvas.height / canvas.width;
+            for (let obs of obstacles) {
+                const closestX = Math.max(obs.x, Math.min(newX, obs.x + obs.w));
+                const closestY = Math.max(obs.y, Math.min(newY, obs.y + obs.h));
+                const dx = newX - closestX; const dy = (newY - closestY) * aspect;
+                if ((dx * dx + dy * dy) < (r * r)) return true;
+            }
+            return false;
+        }
+
+        function animate() {
+            if (!imgLoaded || !charLoaded || !started) return;
+
+            const isReadingLetter = letterModal.style.display === 'flex';
+
+            if (!isTransitioning && !isReadingLetter) {
+                let dx = 0, dy = 0;
+                if (keys['KeyW'] || keys['ArrowUp']    || moveState.up)    dy -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']  || moveState.down)  dy += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']  || moveState.left)  dx -= 1;
+                if (keys['KeyD'] || keys['ArrowRight'] || moveState.right) dx += 1;
+
+                const isMoving = (dx !== 0 || dy !== 0);
+
+                if (isMoving) {
+                    if (dx < 0) player.direction = 'left'; else if (dx > 0) player.direction = 'right'; else if (dy < 0) player.direction = 'up'; else player.direction = 'down';
+                    if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
+                    const nextX = player.x + dx * speed; const nextY = player.y + dy * speed;
+                    if (!checkCollision(nextX, player.y)) player.x = nextX;
+                    if (!checkCollision(player.x, nextY)) player.y = nextY;
+                    player.animTimer++;
+                    if (player.animTimer > 8) { player.animFrame = (player.animFrame + 1) % 4; player.animTimer = 0; }
+                } else { player.animFrame = 0; player.animTimer = 0; }
+
+                // Reloj
+                const distToClock = Math.hypot(player.x - clockCenterX, player.y - clockCenterY);
+                const isNearClockNow = distToClock < CLOCK_INTERACT_DISTANCE;
+                if (isNearClockNow && !nearClock) {
+                    nearClock = true; clockPanel.style.display = 'block'; updateClocks();
+                    if (clockInterval) clearInterval(clockInterval); clockInterval = setInterval(updateClocks, 1000);
+                } else if (!isNearClockNow && nearClock) {
+                    nearClock = false; clockPanel.style.display = 'none'; if (clockInterval) clearInterval(clockInterval);
+                }
+
+                // Lámpara
+                const distToLamp = Math.hypot(player.x - lampCenterX, player.y - lampCenterY);
+                nearLamp = distToLamp < LAMP_INTERACT_DISTANCE;
+                if (nearLamp) { interactContainer.style.display = 'block'; interactBtn.innerText = isLampOn ? '💡 Apagar Lámpara (E)' : '🔌 Encender Lámpara (E)'; } else { interactContainer.style.display = 'none'; }
+
+                // Cama
+                const distToBed = Math.hypot(player.x - bedCenterX, player.y - bedCenterY);
+                nearBed = distToBed < BED_INTERACT_DISTANCE;
+                if (nearBed) { sleepContainer.style.display = 'block'; } else { sleepContainer.style.display = 'none'; }
+
+                // Cofre (Ahora se muestra siempre que estés cerca, sin importar si está abierto)
+                const distToChest = Math.hypot(player.x - chestCenterX, player.y - chestCenterY);
+                nearChest = distToChest < CHEST_INTERACT_DISTANCE;
+                
+                if (nearChest) {
+                    chestInteractContainer.style.display = 'block';
+                    const rect = canvas.getBoundingClientRect();
+                    const screenX = rect.left + (chestCenterX / 100) * canvas.width;
+                    const screenY = rect.top + (chestCenterY / 100) * canvas.height;
+                    chestInteractContainer.style.left = screenX + 'px';
+                    chestInteractContainer.style.top = screenY + 'px';
+                } else {
+                    chestInteractContainer.style.display = 'none';
+                }
+            } else if (isReadingLetter) {
+                // Ocultar temporalmente los botones mientras se lee para que no estorben
+                chestInteractContainer.style.display = 'none';
+                interactContainer.style.display = 'none';
+                sleepContainer.style.display = 'none';
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(roomImage, 0, 0, canvas.width, canvas.height);
+
+            if (!isLampOn) {
+                ctx.fillStyle = 'rgba(10, 10, 30, 0.5)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                const lx = (lampBox.x / 100) * canvas.width; const ly = (lampBox.y / 100) * canvas.height;
+                const lw = (lampBox.w / 100) * canvas.width; const lh = (lampBox.h / 100) * canvas.height;
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.beginPath(); ctx.ellipse(lx + lw/2, ly + lh/2, lw * 0.8, lh * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+            }
+
+            const pixelX = (player.x / 100) * canvas.width; const pixelY = (player.y / 100) * canvas.height;
+            const key = WALK[player.direction][player.animFrame].join(','); const box = frameBoxes[key];
+            const scale = (canvas.height * CHAR_HEIGHT_PCT) / refHeight; const dw = box.w * scale; const dh = box.h * scale;
+
+            ctx.beginPath(); ctx.ellipse(pixelX, pixelY - dh * 0.03, dw * 0.38, dh * 0.07, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'; ctx.fill();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sheet, box.x, box.y, box.w, box.h, Math.round(pixelX - dw / 2), Math.round(pixelY - dh), dw, dh);
+
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>

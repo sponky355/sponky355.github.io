@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- ESTA ETIQUETA ES CLAVE PARA MÓVILES -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Salto de Ovejas - Móvil</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', Courier, monospace;
+            color: white;
+            /* Evita el resaltado azul al tocar en móviles */
+            -webkit-tap-highlight-color: transparent; 
+            /* Evita gestos de scroll o zoom en el juego */
+            touch-action: none; 
+        }
+
+        /* Contenedor que se adapta al tamaño de la pantalla */
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 1280px;
+            aspect-ratio: 16 / 9; /* Mantiene la proporción del juego */
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background-color: #000;
+        }
+
+        /* Pantallas de Menú y Game Over */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+        }
+
+        .oculto {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: clamp(24px, 5vw, 50px); /* Se adapta al tamaño de pantalla */
+            margin-bottom: 15px;
+            color: #ffeb3b;
+            text-shadow: 3px 3px 0 #000;
+            text-align: center;
+        }
+
+        h2 {
+            font-size: clamp(20px, 4vw, 40px);
+            color: #ff4757;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 0 #000;
+            text-align: center;
+        }
+
+        /* Cuadrícula para elegir la oveja */
+        #selector-ovejas {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .opcion-oveja {
+            /* Tamaño fluido para que quepa en móvil */
+            width: clamp(50px, 10vw, 90px); 
+            height: clamp(50px, 10vw, 90px);
+            background-image: url('oveja.png');
+            background-size: 300% 300%;
+            cursor: pointer;
+            border: 3px solid transparent;
+            border-radius: 10px;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .opcion-oveja.seleccionada {
+            border-color: #ffeb3b;
+            box-shadow: 0 0 15px #ffeb3b;
+        }
+
+        /* Posiciones de las 9 ovejas */
+        .fila-0.col-0 { background-position: 0% 0%; }
+        .fila-0.col-1 { background-position: 50% 0%; }
+        .fila-0.col-2 { background-position: 100% 0%; }
+        .fila-1.col-0 { background-position: 0% 50%; }
+        .fila-1.col-1 { background-position: 50% 50%; }
+        .fila-1.col-2 { background-position: 100% 50%; }
+        .fila-2.col-0 { background-position: 0% 100%; }
+        .fila-2.col-1 { background-position: 50% 100%; }
+        .fila-2.col-2 { background-position: 100% 100%; }
+
+        /* Botones */
+        .botones {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap; /* Si la pantalla es muy pequeña, los botones bajan */
+            justify-content: center;
+        }
+
+        button {
+            padding: clamp(10px, 2vw, 15px) clamp(20px, 4vw, 40px);
+            font-size: clamp(16px, 3vw, 24px);
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            text-transform: uppercase;
+        }
+
+        #btn-jugar, #btn-reintentar {
+            background-color: #4CAF50;
+            color: white;
+            box-shadow: 0 4px 0 #2E7D32;
+        }
+
+        #btn-inicio, #btn-inicio-gameover {
+            background-color: #f44336;
+            color: white;
+            box-shadow: 0 4px 0 #b71c1c;
+        }
+        
+        button:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+    <!-- PANTALLA DE INICIO / MENÚ -->
+    <div id="pantalla-menu" class="overlay">
+        <h1>Elige tu Oveja</h1>
+        <div id="selector-ovejas"></div>
+        <div class="botones">
+            <button id="btn-jugar">Jugar</button>
+            <button id="btn-inicio" onclick="window.location.href='index.html'">Volver al Inicio</button>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE GAME OVER -->
+    <div id="pantalla-gameover" class="overlay oculto">
+        <h2>¡GAME OVER!</h2>
+        <h1 id="texto-puntaje-final">Puntos: 0</h1>
+        <div class="botones">
+            <button id="btn-reintentar">Reintentar</button>
+            <button id="btn-inicio-gameover" onclick="window.location.href='index.html'">Volver al Inicio</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIGURACIÓN BÁSICA ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const groundY = canvas.height * 0.75; 
+
+    // --- ELEMENTOS HTML ---
+    const pantallaMenu = document.getElementById('pantalla-menu');
+    const pantallaGameOver = document.getElementById('pantalla-gameover');
+    const selectorOvejas = document.getElementById('selector-ovejas');
+    const textoPuntajeFinal = document.getElementById('texto-puntaje-final');
+
+    // --- ESTADO DEL JUEGO ---
+    let estadoJuego = 'menu'; 
+    let puntos = 0;
+    let velocidadJuego = 8;
+    let ovejaSeleccionada = { fila: 1, col: 1 };
+
+    // --- CARGAR IMÁGENES ---
+    const fondoImg = new Image();
+    fondoImg.src = 'juego_campo.jpg';
+
+    const ovejasImg = new Image();
+    ovejasImg.src = 'oveja.png';
+
+    // --- ENTIDADES ---
+    const oveja = {
+        x: 200, y: groundY - 80, width: 80, height: 80,
+        velocityY: 0, gravity: 0.8, jumpStrength: -16, isGrounded: true
+    };
+
+    const valla = {
+        x: canvas.width, y: groundY - 60, width: 40, height: 60, passed: false 
+    };
+
+    // --- CREAR EL SELECTOR DE OVEJAS ---
+    for (let f = 0; f < 3; f++) {
+        for (let c = 0; c < 3; c++) {
+            const div = document.createElement('div');
+            div.className = `opcion-oveja fila-${f} col-${c}`;
+            if (f === ovejaSeleccionada.fila && c === ovejaSeleccionada.col) {
+                div.classList.add('seleccionada');
+            }
+            // 'click' funciona bien tanto en PC como en móviles para botones/divs
+            div.addEventListener('click', () => {
+                document.querySelectorAll('.opcion-oveja').forEach(el => el.classList.remove('seleccionada'));
+                div.classList.add('seleccionada');
+                ovejaSeleccionada.fila = f;
+                ovejaSeleccionada.col = c;
+            });
+            selectorOvejas.appendChild(div);
+        }
+    }
+
+    // --- BOTONES ---
+    document.getElementById('btn-jugar').addEventListener('click', iniciarJuego);
+    document.getElementById('btn-reintentar').addEventListener('click', iniciarJuego);
+
+    function iniciarJuego() {
+        pantallaMenu.classList.add('oculto');
+        pantallaGameOver.classList.add('oculto');
+        puntos = 0;
+        velocidadJuego = 8;
+        oveja.y = groundY - oveja.height;
+        oveja.velocityY = 0;
+        valla.x = canvas.width;
+        valla.passed = false;
+        estadoJuego = 'jugando';
+    }
+
+    // --- CONTROLES (PC Y MÓVIL) ---
+    function saltar() {
+        if (estadoJuego !== 'jugando') return; 
+        if (oveja.isGrounded) {
+            oveja.velocityY = oveja.jumpStrength;
+            oveja.isGrounded = false;
+        }
+    }
+
+    // Teclado para PC
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') saltar();
+    });
+
+    // El evento "pointerdown" funciona tanto para Clic de ratón como para Toque en pantalla (Móvil)
+    canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // Evita que el navegador del móvil haga zoom o scroll al tocar
+        saltar();
+    });
+
+    // --- ACTUALIZAR LÓGICA ---
+    function update() {
+        if (estadoJuego !== 'jugando') return; 
+
+        oveja.velocityY += oveja.gravity;
+        oveja.y += oveja.velocityY;
+
+        if (oveja.y + oveja.height > groundY) {
+            oveja.y = groundY - oveja.height;
+            oveja.velocityY = 0;
+            oveja.isGrounded = true;
+        }
+
+        valla.x -= velocidadJuego;
+
+        if (valla.x + valla.width < 0) {
+            valla.x = canvas.width;
+            valla.passed = false;
+            velocidadJuego += 0.5; 
+        }
+
+        if (valla.x + valla.width < oveja.x && !valla.passed) {
+            puntos++;
+            valla.passed = true;
+        }
+
+        const ovejaHitbox = { x: oveja.x + 10, y: oveja.y + 20, w: oveja.width - 20, h: oveja.height - 30 };
+        const vallaHitbox = { x: valla.x, y: valla.y, w: valla.width, h: valla.height };
+
+        if (ovejaHitbox.x < vallaHitbox.x + vallaHitbox.w &&
+            ovejaHitbox.x + ovejaHitbox.w > vallaHitbox.x &&
+            ovejaHitbox.y < vallaHitbox.y + vallaHitbox.h &&
+            ovejaHitbox.y + ovejaHitbox.h > vallaHitbox.y) {
+            
+            estadoJuego = 'gameover';
+            textoPuntajeFinal.innerText = "Puntos: " + puntos;
+            pantallaGameOver.classList.remove('oculto');
+        }
+    }
+
+    // --- DIBUJAR ---
+    function draw() {
+        if (fondoImg.complete) {
+            ctx.drawImage(fondoImg, 0, 0, canvas.width, canvas.height);
+        } else {
+            ctx.fillStyle = "#6b8e23"; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        if (estadoJuego === 'menu') return;
+
+        // Valla
+        ctx.fillStyle = "#8B4513"; 
+        ctx.fillRect(valla.x, valla.y, valla.width, valla.height);
+        ctx.fillStyle = "#5C2E0B"; 
+        ctx.fillRect(valla.x + 5, valla.y, 5, valla.height);
+        ctx.fillRect(valla.x + 30, valla.y, 5, valla.height);
+        ctx.fillRect(valla.x, valla.y + 15, valla.width, 5);
+        ctx.fillRect(valla.x, valla.y + 40, valla.width, 5);
+
+        // Oveja
+        if (ovejasImg.complete) {
+            const anchoSprite = ovejasImg.width / 3;
+            const altoSprite = ovejasImg.height / 3;
+            ctx.drawImage(
+                ovejasImg, 
+                ovejaSeleccionada.col * anchoSprite, ovejaSeleccionada.fila * altoSprite, anchoSprite, altoSprite, 
+                oveja.x, oveja.y, oveja.width, oveja.height 
+            );
+        }
+
+        // Puntaje
+        ctx.fillStyle = "white";
+        ctx.font = "bold 40px 'Courier New'";
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 4;
+        ctx.strokeText("Puntos: " + puntos, 50, 80);
+        ctx.fillText("Puntos: " + puntos, 50, 80);
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+</script>
+</body>
+</html>

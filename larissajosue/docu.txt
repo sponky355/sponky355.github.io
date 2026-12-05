@@ -1,0 +1,213 @@
+==================================================
+PROYECTO: REGALO PARA LARISSA OLIVA
+De Josué Villarroel - Reproductor con luna, mariposas y raíces
+==================================================
+
+Este documento explica la estructura de carpetas, la función de cada archivo
+y todo lo que hace la página, para que funcione correctamente (tanto en
+local como en GitHub Pages).
+
+Última actualización: 5 de diciembre de 2026 (más detalles de diseño)
+
+--------------------------------------------------
+1. ESTRUCTURA DE CARPETAS Y RUTAS
+--------------------------------------------------
+
+La carpeta principal (raíz) debe llamarse "larissa" y contener exactamente
+esta estructura:
+
+larissa/
+│
+├── index.html      (El archivo principal)
+├── styles.css      (El diseño visual)
+├── script.js       (La lógica, el reproductor y los efectos)
+├── docu.txt        (Este archivo)
+│
+├── fotos/
+│   ├── luna.png          (La imagen de la luna)
+│   └── foto_pareja.jpeg  (La foto de pareja)
+│
+└── cancion/
+    └── fairy.mp3   (El archivo de audio)
+
+
+IMPORTANTE: Las rutas en el código están configuradas para buscar los archivos
+exactamente en las carpetas "fotos" y "cancion". Si los archivos cambian de
+nombre o de carpeta, el reproductor dejará de funcionar. No uses espacios ni
+tildes en los nombres de los archivos, como se muestra arriba.
+
+--------------------------------------------------
+2. QUÉ HACE LA PÁGINA (DE ARRIBA A ABAJO)
+--------------------------------------------------
+
+DISEÑO GENERAL
+- Fondo de noche con neblina morada y estrellas pequeñas que titilan
+  (moradas y rosadas).
+- El reproductor está dentro de una tarjeta de vidrio translúcida, con borde
+  rosado y brillo morado. Las raíces crecen alrededor de esta tarjeta.
+- La luna tiene un resplandor suave rosado/morado que late detrás.
+- El mensaje usa una letra cursiva romántica (Dancing Script, de Google
+  Fonts) con brillo neón, y debajo lleva una línea con un corazón.
+- La barra de progreso se va rellenando con degradado morado-rosa.
+- El botón de play suelta ondas rosadas mientras suena la canción.
+- La foto de pareja tiene un marco blanco brillante.
+- Al abrir la página la tarjeta aparece con un fundido suave.
+
+1) Luna con anillo de ritmo
+   La luna late suavemente y a su alrededor hay un círculo de 96 barras que
+   se mueven con el ritmo de la canción (visualizador de frecuencias).
+   Antes de dar play se ve el círculo en reposo, con puntitos.
+
+2) Tiempo de la canción
+   Justo debajo del círculo, con el formato  0:00 / 3:03
+
+3) Mensaje del regalo
+   Dice: "De Josué Villarroel / para mi Larissa Oliva".
+   No hay título de canción ni artista (el nombre real de la canción no se
+   muestra, es un regalo). El mensaje se va armando letra por letra con un
+   fundido suave y queda completo en el segundo 12 de la canción. Si se
+   adelanta o atrasa la canción, las letras siguen ese punto.
+
+4) Barra de progreso y botón de Play/Pause
+
+5) Botón "Mostrar foto" / "Mostrar luna"
+   Está debajo del botón de play. Al pulsarlo, la foto de pareja aparece
+   dentro del círculo en lugar de la luna (con un fundido suave) y el botón
+   cambia a "Mostrar luna" para volver. La foto se recorta en forma circular
+   y mantiene el latido y el brillo de la luna, el círculo de ritmo y las
+   mariposas siguen igual alrededor.
+
+6) Mariposas moradas y esporas
+   Salen de la luna justo en los golpes de la canción. Los golpes fuertes
+   sueltan más esporas y a veces 2 mariposas.
+
+7) Raíces con luces (de fondo, detrás del reproductor)
+   Nacen en todo el borde de la pantalla y crecen hacia el reproductor a
+   medida que avanza la canción. Al llegar al 95% de la canción están
+   completas y rodean todo el reproductor. Las lucecitas se encienden cuando
+   la rama llega a ellas, titilan y laten con cada golpe de la canción.
+   Si se adelanta o atrasa la canción, las raíces crecen o se encogen hasta
+   ese punto.
+
+--------------------------------------------------
+3. CONTEXTO DE CADA DOCUMENTO
+--------------------------------------------------
+
+- index.html:
+  Es el esqueleto de la página. Contiene la luna, la foto de pareja, el
+  botón para mostrarla, el lienzo (canvas) del
+  visualizador circular, el tiempo, el mensaje del regalo, la barra de
+  progreso, el botón de play, el audio y dos lienzos de efectos:
+  "particles" (mariposas y esporas, por encima de todo) y "roots" (raíces,
+  por detrás de todo). También enlaza al CSS y al JS. Usa rutas relativas
+  para llamar a la foto y a la canción.
+
+- styles.css:
+  Contiene todos los estilos visuales: el fondo oscuro, la animación de
+  "latido" (pulse) de la luna, los colores neón morados y rosas, el tamaño
+  del círculo (340px, se adapta a pantallas pequeñas), la tarjeta de vidrio,
+  el fondo, el resplandor de la luna, el estilo del mensaje (letra cursiva,
+  brillo neón y fundido), el adorno del corazón, la barra de progreso con
+  relleno, el botón de reproducción con ondas, el marco de la foto y la
+  posición de los lienzos de efectos.
+
+- script.js:
+  Contiene toda la lógica. Está dividido en partes:
+  * Reproductor: botón Play/Pause, barra de progreso, tiempo, fin de la
+    canción (el botón vuelve a "play").
+  * Visualizador: usa la "Web Audio API" del navegador para leer la música
+    en tiempo real y dibujar las barras en círculo alrededor de la luna.
+  * Mariposas y esporas: usan la lista BEATS, que son los golpes reales de
+    la canción, analizados una sola vez del archivo fairy.mp3 (225 golpes,
+    cada uno con su segundo y su fuerza de 0 a 1).
+  * Mensaje del regalo: arma el texto letra por letra según el segundo
+    actual de la canción.
+  * Botón de foto: alterna la clase "show-photo" para cambiar entre la luna
+    y la foto de pareja, y avisa si no encuentra el archivo de la foto.
+  * Detalles de diseño: rellena la barra de progreso y activa las ondas del
+    botón de play. Las estrellas de fondo se dibujan en el mismo lienzo de
+    las raíces.
+  * Raíces con luces: genera las ramas una vez (siempre salen iguales) y las
+    dibuja según el avance de la canción. Se vuelven a generar si cambia el
+    tamaño de la ventana.
+
+--------------------------------------------------
+4. COSAS QUE SE PUEDEN AJUSTAR (en script.js)
+--------------------------------------------------
+
+GIFT_TEXT          El texto del mensaje (\n es el salto de línea).
+REVEAL_SECONDS     Segundo en que el mensaje queda completo (ahora 12).
+TOTAL_BARS         Cantidad de barras del círculo de ritmo (ahora 96).
+BEAT_LEAD          Adelanto de las mariposas en segundos para que se vean
+                   justo al sonar el golpe (ahora 0.04). Si se ven tarde,
+                   subirlo un poco; si se ven antes, bajarlo.
+BUTTERFLIES_UNTIL  Segundo hasta el que salen mariposas (ahora 7*60 = minuto
+                   7). Como la canción dura 3:03, hoy no tiene efecto.
+MAX_BUTTERFLIES    Máximo de mariposas a la vez (ahora 30).
+MAX_SPORES         Máximo de esporas a la vez (ahora 350).
+ROOTS_DONE_AT      Fracción de la canción en que las raíces terminan de
+                   crecer (ahora 0.95 = al 95%).
+
+En styles.css: el tamaño del círculo está en ".moon-wrapper" (width: 340px),
+el estilo del mensaje en "h1", la tarjeta de vidrio en ".player-container"
+y los colores del fondo en "body".
+
+La letra del mensaje se descarga de Google Fonts, por lo que necesita
+internet. Si no carga, la página usa automáticamente otra letra cursiva del
+sistema y todo sigue funcionando.
+
+La foto de pareja se recorta al centro para que quede circular. Si en el
+círculo se corta una cara, en styles.css, dentro de ".photo-art", cambiar
+"object-position: center;" por "object-position: center top;" (o "center 30%").
+El nombre debe ser exactamente "foto_pareja.jpeg" (con extensión .jpeg).
+
+--------------------------------------------------
+5. SI CAMBIAS LA CANCIÓN
+--------------------------------------------------
+
+La lista BEATS (golpes de las mariposas) está calculada para fairy.mp3. Si se
+reemplaza por otra canción, hay que volver a analizar el nuevo archivo para
+que las mariposas salgan en sus golpes. Todo lo demás (visualizador, mensaje
+y raíces) se adapta solo a la duración del nuevo audio.
+
+--------------------------------------------------
+6. NOTAS SOBRE LA REPRODUCCIÓN (MUY IMPORTANTE)
+--------------------------------------------------
+
+Si abres el "index.html" haciendo doble clic directamente en tu computadora,
+es probable que el navegador bloquee la canción y el visualizador por
+políticas de seguridad (rutas file:///).
+
+Para que funcione al 100%, debes usar un servidor local:
+- Opción A (Visual Studio Code): Instala la extensión "Live Server", haz clic
+  derecho en el index.html y selecciona "Open with Live Server".
+- Opción B (GitHub Pages): Sube todos los archivos respetando la estructura.
+  Al abrirlo desde el enlace https:// de GitHub, los bloqueos desaparecen
+  y todo funcionará sin problemas.
+
+--------------------------------------------------
+7. HISTORIAL DE CAMBIOS
+--------------------------------------------------
+
+1. Visualizador de ritmo en círculo alrededor de la luna (en vez de las
+   barras horizontales).
+2. Tiempo de la canción movido debajo del círculo.
+3. Mariposas moradas y esporas que salen de la luna con los golpes.
+4. Mariposas sincronizadas con los golpes reales de fairy.mp3 (análisis del
+   archivo en vez de detección en tiempo real).
+5. Se quitó el título y el artista; ahora el mensaje "De Josué Villarroel
+   para mi Larissa Oliva" se arma letra por letra durante la canción.
+6. Corrección: se restauró el estilo del círculo de barras, que se había
+   borrado y descuadraba la luna.
+7. El mensaje queda completo en el segundo 12 de la canción.
+8. Raíces con luces que crecen con la canción y rodean el reproductor.
+9. Botón "Mostrar foto": la foto de pareja (circular) aparece dentro de la
+   luna en lugar de la imagen de la luna, y se puede volver a la luna.
+10. Más detalles de diseño: fondo estrellado con neblina morada, tarjeta de
+   vidrio, letra cursiva para el mensaje, adorno de corazón, barra de
+   progreso con relleno degradado, ondas en el botón de play, resplandor tras
+   la luna y marco en la foto.
+
+(Este documento se actualiza con cada cambio que se haga al proyecto.)
+
+--------------------------------------------------

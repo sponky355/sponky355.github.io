@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Para mi Larissa Oliva</title>
+    <!-- Letra romántica para el mensaje (necesita internet; si no carga se usa una cursiva del sistema) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Enlace al archivo CSS -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+    <!-- Raíces con luces que crecen durante la canción (detrás del reproductor) -->
+    <canvas id="roots"></canvas>
+
+    <div class="player-container">
+        <!-- Ruta de la imagen -->
+        <div class="moon-wrapper">
+            <!-- Visualizador circular alrededor de la luna -->
+            <canvas id="visualizer"></canvas>
+            <img src="fotos/luna.png" alt="Luna Cósmica" class="album-art">
+            <!-- Foto de pareja (circular), aparece en lugar de la luna -->
+            <img src="fotos/foto_pareja.jpeg" alt="Nuestra foto" class="photo-art" id="photoArt">
+        </div>
+
+        <!-- Tiempo de la canción, debajo del círculo -->
+        <div class="time-display">
+            <span id="currentTime">0:00</span>
+            <span class="time-separator">/</span>
+            <span id="duration">0:00</span>
+        </div>
+        <!-- Mensaje del regalo: se va armando letra por letra mientras suena la canción -->
+        <h1 id="giftTitle" aria-label="De Josué Villarroel para mi Larissa Oliva"></h1>
+
+        <!-- Adorno: línea con corazón -->
+        <div class="divider" aria-hidden="true"><span>♥</span></div>
+
+        <div class="controls">
+            <input type="range" id="progressBar" value="0" min="0" max="100" step="0.1">
+            
+            <div style="display: flex; justify-content: center;">
+                <button class="play-btn" id="playBtn">▶</button>
+            </div>
+
+            <div style="display: flex; justify-content: center;">
+                <button class="photo-btn" id="photoBtn" aria-pressed="false">💞 Mostrar foto</button>
+            </div>
+        </div>
+
+        <!-- Ruta del Audio -->
+        <audio id="audio" src="cancion/fairy.mp3"></audio>
+        <div id="error-msg">Error: No se encuentra el archivo o el navegador lo bloqueó. Revisa la consola (F12).</div>
+    </div>
+
+    <!-- Capa de mariposas y esporas (cubre toda la pantalla) -->
+    <canvas id="particles"></canvas>
+
+    <!-- Enlace al archivo JS -->
+    <script src="script.js"></script>
+</body>
+</html>

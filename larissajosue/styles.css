@@ -1,0 +1,307 @@
+/* Estilos generales */
+body {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 50% 32%, #2b1346 0%, #160d26 38%, #0d0d12 78%) fixed, #0d0d12;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: white;
+    flex-direction: column;
+}
+
+.player-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: 440px;
+    max-width: 92%;
+    padding: 30px 26px 26px;
+    border-radius: 32px;
+    background: linear-gradient(160deg, rgba(48, 22, 74, 0.55), rgba(18, 10, 30, 0.6));
+    border: 1px solid rgba(236, 72, 153, 0.28);
+    box-shadow: 0 0 40px rgba(168, 85, 247, 0.22), inset 0 0 30px rgba(236, 72, 153, 0.06);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    animation: cardIn 1.2s ease both;
+}
+
+@keyframes cardIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Imagen de la Luna */
+.moon-wrapper {
+    position: relative;
+    width: 340px;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 10px;
+    display: grid;
+    grid-template: 100% / 100%;   /* una sola celda: la luna y la foto quedan una sobre la otra */
+    place-items: center;
+}
+
+/* Resplandor suave detrás de la luna */
+.moon-wrapper::before {
+    content: '';
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(236, 72, 153, 0.30), rgba(168, 85, 247, 0.20) 45%, transparent 70%);
+    filter: blur(18px);
+    animation: halo 4s infinite alternate;
+}
+
+@keyframes halo {
+    from { opacity: 0.55; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1.08); }
+}
+
+.album-art,
+.photo-art {
+    grid-area: 1 / 1;
+    position: relative;
+    width: 64.7%;          /* 220px sobre 340px */
+    aspect-ratio: 1 / 1;
+    height: auto;
+    border-radius: 50%;
+    object-fit: cover;
+    background: linear-gradient(135deg, #a855f7, #ec4899);
+    box-shadow: 0 0 25px rgba(255, 0, 255, 0.6);
+    animation: pulse 4s infinite alternate;
+}
+
+@keyframes pulse {
+    0% { transform: scale(1); box-shadow: 0 0 20px rgba(188, 19, 254, 0.6); }
+    100% { transform: scale(1.05); box-shadow: 0 0 40px rgba(255, 0, 255, 0.9); }
+}
+
+/* Mensaje del regalo */
+h1 {
+    font-family: 'Dancing Script', 'Segoe Script', 'Brush Script MT', cursive;
+    font-size: 2.1rem;
+    line-height: 1.2;
+    min-height: 2.4em;        /* reserva el espacio de las 2 líneas */
+    margin: 0 0 10px 0;
+    text-align: center;
+    font-weight: bold;
+    color: #f5d0fe;
+    text-shadow: 0 0 10px #ec4899, 0 0 22px #a855f7;
+}
+
+/* Cada letra aparece con un fundido suave */
+.char {
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+.char.on { opacity: 1; }
+
+/* Visualizador circular */
+canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+/* Controles y Tiempo */
+.controls {
+    width: 100%;
+}
+
+.time-display {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    font-size: 1rem;
+    color: #ddd;
+    margin-bottom: 18px;
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+
+.time-separator { color: #ec4899; }
+
+/* Barra de progreso */
+input[type="range"] {
+    width: 100%;
+    height: 6px;
+    background: linear-gradient(90deg, #a855f7, #ec4899) no-repeat 0 0 / var(--progress, 0%) 100%, #333;
+    border-radius: 5px;
+    outline: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ec4899;
+    box-shadow: 0 0 10px #ec4899;
+    cursor: pointer;
+}
+
+/* Botón de Play/Pause */
+.play-btn {
+    background: linear-gradient(135deg, #a855f7, #ec4899);
+    border: none;
+    color: white;
+    padding: 15px;
+    border-radius: 50%;
+    width: 60px;
+    height: 60px;
+    font-size: 1.5rem;
+    cursor: pointer;
+    margin-top: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 0 15px rgba(236, 72, 153, 0.5);
+    transition: transform 0.2s;
+}
+
+.play-btn:hover { transform: scale(1.1); }
+.play-btn:active { transform: scale(0.95); }
+
+/* Mensaje de error */
+#error-msg {
+    color: #ff6b6b;
+    font-size: 0.8rem;
+    margin-top: 10px;
+    text-align: center;
+    display: none;
+}
+
+/* Capa de mariposas y esporas */
+#particles {
+    position: fixed;
+    top: 0;
+    left: 0;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 10;
+    pointer-events: none;
+}
+
+
+/* Raíces con luces (detrás de todo el contenido) */
+#roots {
+    position: fixed;
+    top: 0;
+    left: 0;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+}
+
+
+/* Foto de pareja: circular y escondida hasta pulsar el botón */
+.photo-art {
+    opacity: 0;
+    pointer-events: none;
+    object-position: center;   /* si se corta una cara, probar "center top" */
+    transition: opacity 0.9s ease;
+}
+
+.album-art {
+    transition: opacity 0.9s ease;
+}
+
+.moon-wrapper.show-photo .photo-art { opacity: 1; }
+.moon-wrapper.show-photo .album-art { opacity: 0; }
+
+/* Botón mostrar foto / mostrar luna */
+.photo-btn {
+    background: transparent;
+    border: 1px solid #ec4899;
+    color: #f5d0fe;
+    padding: 9px 22px;
+    border-radius: 999px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    cursor: pointer;
+    margin-top: 16px;
+    box-shadow: 0 0 12px rgba(236, 72, 153, 0.4);
+    transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.photo-btn:hover {
+    background: rgba(236, 72, 153, 0.18);
+    box-shadow: 0 0 18px rgba(236, 72, 153, 0.7);
+    transform: scale(1.05);
+}
+
+.photo-btn:active { transform: scale(0.96); }
+
+
+/* Adorno: línea con corazón bajo el mensaje */
+.divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 70%;
+    margin-bottom: 22px;
+    color: #ec4899;
+    font-size: 0.9rem;
+    text-shadow: 0 0 10px #ec4899;
+}
+
+.divider::before,
+.divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(236, 72, 153, 0.7));
+}
+
+.divider::after { transform: scaleX(-1); }
+
+/* Marco brillante de la foto de pareja */
+.photo-art {
+    border: 3px solid rgba(255, 255, 255, 0.9);
+    box-sizing: border-box;
+}
+
+/* Barra de progreso en Firefox */
+input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: none;
+    border-radius: 50%;
+    background: #ec4899;
+    box-shadow: 0 0 10px #ec4899;
+    cursor: pointer;
+}
+
+/* Ondas alrededor del botón de play mientras suena la canción */
+.play-btn { position: relative; }
+
+.play-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid #ec4899;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.play-btn.playing::after { animation: ripple 1.8s ease-out infinite; }
+
+@keyframes ripple {
+    from { opacity: 0.8; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.7); }
+}

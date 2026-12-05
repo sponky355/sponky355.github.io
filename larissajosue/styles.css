@@ -139,6 +139,7 @@ input[type="range"] {
     outline: none;
     cursor: pointer;
     -webkit-appearance: none;
+    appearance: none;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -365,3 +366,8 @@ input[type="range"]::-moz-range-thumb {
     background: transparent;
     box-shadow: none;
 }
+
+
+/* Latidos: capas propias para que el retumbe no se atrase por repintados */
+.player-container { will-change: transform; }
+#roots { will-change: transform; }

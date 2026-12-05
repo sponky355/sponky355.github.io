@@ -7,7 +7,7 @@ Este documento explica la estructura de carpetas, la función de cada archivo
 y todo lo que hace la página, para que funcione correctamente (tanto en
 local como en GitHub Pages).
 
-Última actualización: 5 de diciembre de 2026 (barra de progreso con olas y brillitos)
+Última actualización: 5 de diciembre de 2026 (latidos sin atraso, recalibración continua)
 
 --------------------------------------------------
 1. ESTRUCTURA DE CARPETAS Y RUTAS
@@ -25,7 +25,8 @@ larissa/
 │
 ├── fotos/
 │   ├── luna.png          (La imagen de la luna)
-│   └── foto_pareja.jpeg  (La foto de pareja)
+│   ├── foto_pareja.jpeg  (La foto de pareja)
+│   └── mi_amor.mp4       (El video del final)
 │
 └── cancion/
     └── fairy.mp3   (El archivo de audio)
@@ -78,6 +79,29 @@ DISEÑO GENERAL
    cambia a "Mostrar luna" para volver. La foto se recorta en forma circular
    y mantiene el latido y el brillo de la luna, el círculo de ritmo y las
    mariposas siguen igual alrededor.
+
+   Retumbe: solo en el CORO de la canción la página late como un corazón
+   ("lub-dub"). Hay dos coros: el primero de 0:59 a 1:20 y el segundo de 2:10
+   a 2:48; fuera de ellos no hay latido. Se usan los 36 golpes más fuertes de
+   esos coros (12 en el primero y 24 en el segundo), medidos directamente en
+   fairy.mp3 al milisegundo y guardados en la lista THUMPS, aparte de las
+   mariposas. La entrada de cada coro (0:59 y 2:10) es el latido más fuerte.
+   La tarjeta se hincha, las raíces de fondo también, aparece un destello
+   rosado y, en celulares Android, vibra suave. El reloj se suaviza y compensa
+   la latencia del audio. Se desactiva solo si el aparato pide "reducir
+   movimiento".
+
+   Sincronía automática: cada aparato retrasa el audio distinto (decodificador,
+   parlantes, audífonos). Antes del coro, en 9 golpes muy claros (lista
+   THUMP_CALIB, no hacen latido), la página "escucha" el audio real con un
+   analizador, mide cuánto se desvía su reloj y corrige todos los latidos del
+   coro. Con la simulación de prueba el error quedó en 1 o 2 milisegundos
+   (sin calibrar llegaba a 44 ms). El último ajuste se guarda en el aparato.
+   Si se salta directo al coro sin pasar por los golpes de calibración,
+   usa el último ajuste guardado. Además, los golpes del propio coro siguen
+   recalibrando mientras suena (el segundo coro queda igual de sincronizado),
+   y el adelanto por lo que tarda la pantalla en dibujar se mide solo según
+   los cuadros por segundo del aparato.
 
 6) Mariposas moradas y esporas
    Salen de la luna justo en los golpes de la canción. Los golpes fuertes
@@ -150,6 +174,42 @@ BUTTERFLIES_UNTIL  Segundo hasta el que salen mariposas (ahora 7*60 = minuto
                    7). Como la canción dura 3:03, hoy no tiene efecto.
 MAX_BUTTERFLIES    Máximo de mariposas a la vez (ahora 30).
 MAX_SPORES         Máximo de esporas a la vez (ahora 350).
+THUMP_SCALE        Cuánto se hincha la tarjeta con la fuerza máxima (ahora
+                   0.035 = 3,5%).
+THUMP_OFFSET       Ajuste fino manual del latido en segundos. Si se siente tarde,
+                   bajarlo (ej. -0.05); si se siente antes, subirlo (ej. 0.05).
+THUMP_VIBRATE      true/false: vibrar en celulares (ahora true).
+THUMP_CALIB        Golpes claros de antes del coro que se usan solo para
+                   calibrar la sincronía (los golpes del coro también calibran).
+ENTRY_OFFSETS      Ajuste fino, en segundos, SOLO del primer golpe de cada coro
+                   [coro 1, coro 2] (ahora [0, 0]). Negativo = más temprano,
+                   positivo = más tarde. Ej.: [-0.03, 0].
+THUMP_EARLY        Adelanto extra fijo del latido en segundos (ahora 0.012).
+                   Si aún se ve tarde, subirlo (ej. 0.03); si se ve antes
+                   del sonido, bajarlo a 0.
+THUMP_DEBUG        true = en la consola (F12) muestra el ajuste medido en
+                   cada calibración (ahora false).
+?latido=150        Ajuste por enlace, sin tocar el código: agregar al final
+                   de la dirección, por ejemplo
+                   https://usuario.github.io/larissa/?latido=150
+                   (milisegundos; positivo = latido más tarde, negativo =
+                   más temprano). Sirve con audífonos Bluetooth, que atrasan
+                   el sonido y el navegador no lo informa.
+THUMPS             Lista [segundo, fuerza] de los golpes del coro que hacen
+                   retumbar (solo coros: 0:59-1:20 y 2:10-2:48).
+FINALE_SECONDS     Duración del desvanecimiento final (ahora 9 s antes del fin).
+FINALE_BIG_AT      Segundos antes del final del último latido grande con
+                   explosión de mariposas (ahora 4).
+FINALE_RING_TIMES  Cuándo salen las ondas desde la luna durante el final.
+FINALE_SPARKS_MAX  Máximo de chispas y corazones que suben (ahora 260).
+OUTRO_SRC          Ruta del video final (ahora fotos/mi_amor.mp4).
+OUTRO_DELAY        Milisegundos que se queda el corazón antes de reconstruir
+                   el video (ahora 2200).
+RECON_SECONDS      Duración de la reconstrucción del video (ahora 3.8 s).
+RECON_PIECE        Tamaño de cada pieza en píxeles (ahora 54; más chico =
+                   más piezas).
+OUTRO_PRELOAD_BEFORE  Segundos antes del final en que se empieza a descargar
+                   el video (ahora 40).
 ROOTS_DONE_AT      Fracción de la canción en que las raíces terminan de
                    crecer (ahora 0.95 = al 95%).
 
@@ -225,6 +285,59 @@ Para que funcione al 100%, debes usar un servidor local:
    Se puede ajustar en script.js: MAX_WAVE_SPARKS (cantidad de brillitos) y
    en animateWave() la altura de la onda ("amp") y la velocidad (t * 2.4).
 
+13. Retumbe tipo latido en los golpes más fuertes (bloque "RETUMBAR COMO
+   UN LATIDO" al final de script.js).
+14. Retumbe más preciso: se analizó fairy.mp3 y se midieron 35 golpes (lista
+   THUMPS) con el inicio exacto de cada impacto, en vez de usar los golpes de
+   las mariposas. Reloj suavizado, compensación de latencia, forma de latido
+   con subida rápida y fuerza distinta según cada golpe. Las mariposas no
+   se tocaron.
+
+15. El latido ahora ocurre solo en el coro: se detectaron los dos coros por
+   volumen y se eligieron los 36 golpes más fuertes dentro de ellos (los
+   golpes de las partes de estrofa, el puente y el final se quitaron).
+
+16. Latidos mejor sincronizados: calibración automática con el audio real
+   (analizador de Web Audio sobre 9 golpes claros de THUMP_CALIB), reloj
+   suavizado, compensación de la latencia de salida, disparo con la fracción
+   de cuadro exacta, subida del latido más rápida (30 ms) y ajuste manual
+   opcional por enlace (?latido=ms). Probado con una simulación completa de
+   la canción con distintos desfases de reloj: error de 1 a 2 ms.
+
+17. Latidos sin atraso: el adelanto por el dibujado de pantalla ahora es
+   automático (≈ 1,5 cuadros medidos, más THUMP_EARLY = 12 ms), la calibración
+   con el audio real continúa durante los coros (CALIB_TARGETS), el analizador
+   mira una ventana más larga (46 ms, aguanta pantallas a 30 cuadros) y la
+   hora de lectura se corrige al instante exacto. En styles.css se agregó
+   "will-change: transform" a la tarjeta y a las raíces para que el retumbe
+   no dependa de repintados.
+
+18. Primer golpe de cada coro (0:59 y 2:10) más preciso: en vez de confiar solo
+   en el reloj, la página "escucha" el audio real y dispara el latido cuando
+   detecta el impacto (si no lo detecta, usa el reloj). Se puede afinar solo
+   esos dos golpes con ENTRY_OFFSETS. Pendiente: medir con el mp3 los tiempos
+   exactos de la lista THUMPS.
+
+19. El primer golpe de cada coro ya no se puede "comer": se dispara aunque el
+   cuadro llegue tarde (hasta 0.6 s) y es más fuerte que los demás
+   (ENTRY_POWER = 1.6, tope de fuerza subido a 1.9).
+
+20. Final de la canción: en los últimos 9 segundos la tarjeta se desenfoca y
+   todo se hunde en la oscuridad, suben chispas y corazones, salen ondas desde
+   la luna y a 4 s del final hay un último latido grande con explosión de
+   mariposas. Al terminar queda la pantalla oscura con un corazón latiendo y
+   el mensaje; al tocarla se vuelve al inicio. Bloque "FINAL DE LA CANCIÓN" al
+   final de script.js (no usa archivos nuevos).
+
+21. Video final con reconstrucción: al terminar la canción y desvanecerse
+   todo, fotos/mi_amor.mp4 se arma solo a partir de piezas que vuelan, giran
+   y encajan mientras el video corre; queda con un marco brillante. Al
+   terminar el video vuelven el corazón y el mensaje, y al tocar se reinicia.
+   Si el video no existe o no carga, se queda la pantalla final anterior.
+   Bloque "VIDEO FINAL CON EFECTO DE RECONSTRUCCIÓN" al final de script.js.
+   Si el navegador no deja reproducir con sonido, lo pone mudo y avisa que
+   se toque el video para activarlo.
+
 (Este documento se actualiza con cada cambio que se haga al proyecto.)
 
---------------------------------------------------
+-----------------------------------------------------------------

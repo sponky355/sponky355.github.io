@@ -1048,3 +1048,814 @@ function animateWave(now) {
     waveCtx.fill();
 }
 requestAnimationFrame(animateWave);
+
+
+/* =====================================================
+   RETUMBAR COMO UN LATIDO SOLO EN EL CORO
+   El latido ("lub-dub") ocurre únicamente en los dos coros de la canción:
+   coro 1 = 0:59 a 1:20 y coro 2 = 2:10 a 2:48. Fuera de ahí no hay latido.
+   Los golpes de THUMPS se midieron directamente en fairy.mp3 (inicio real
+   del impacto, al milisegundo) y son independientes de las mariposas.
+   En cada uno la tarjeta y las raíces de fondo se hinchan, aparece un destello
+   rosado y, en celulares compatibles, vibra. La entrada de cada coro (0:59 y
+   2:10) es el latido más fuerte.
+   Cada par es [segundo exacto, fuerza de 0.6 a 1].
+
+   SINCRONÍA: cada aparato retrasa el audio un poco distinto (decodificador,
+   parlantes, audífonos). Por eso la página se calibra sola: antes del coro,
+   en los golpes claros de THUMP_CALIB, "escucha" el audio real con un
+   analizador, mide cuánto se desvía su reloj y corrige todos los latidos.
+   ===================================================== */
+
+const THUMPS = [
+    [59.347, 1.0], [60.618, 0.65], [63.241, 0.62], [66.008, 0.66], [66.923, 0.63],
+    [70.433, 0.64], [72.536, 0.6], [74.036, 0.61], [74.591, 0.65], [75.652, 0.64],
+    [78.56, 0.82], [79.307, 0.63], [130.196, 1.0], [131.133, 0.66], [133.127, 0.63],
+    [134.091, 0.61], [135.483, 0.79], [136.212, 0.64], [136.874, 0.77], [137.702, 0.66],
+    [143.416, 0.62], [144.289, 0.76], [145.035, 0.65], [146.425, 0.73], [147.431, 0.62],
+    [150.174, 0.67], [151.25, 0.62], [151.874, 0.95], [153.307, 0.64], [154.388, 0.66],
+    [155.692, 0.82], [157.469, 0.72], [158.956, 0.63], [159.932, 0.6], [161.101, 0.69],
+    [162.589, 0.62]
+];
+
+// Golpes muy claros de antes del coro: solo sirven para calibrar (no hacen latido)
+const THUMP_CALIB = [9.314, 15.105, 18.92, 25.311, 36.179, 41.254, 48.625, 49.625, 50.654];
+// Además, los golpes del propio coro siguen recalibrando mientras suena (así el segundo coro
+// y cualquier cambio de latencia a mitad de canción también quedan sincronizados)
+const CALIB_TARGETS = THUMP_CALIB.concat(THUMPS.map(h => h[0])).sort((a, b) => a - b);
+
+const THUMP_SCALE = 0.035;      // cuánto se hincha la tarjeta con la fuerza 1 (0.035 = 3,5%)
+const THUMP_OFFSET = 0;         // ajuste fino manual en segundos (+ = más tarde, - = más temprano)
+// Ajuste por enlace, sin tocar el código: agregar ?latido=150 al final de la dirección
+// (milisegundos; + = latido más tarde, - = más temprano). Útil con audífonos Bluetooth,
+// que casi siempre atrasan el sonido y el navegador no lo informa.
+const thumpUrlOffset = (() => {
+    try {
+        const v = parseFloat(new URLSearchParams(window.location.search).get('latido'));
+        return isFinite(v) ? Math.max(-0.5, Math.min(0.5, v / 1000)) : 0;
+    } catch (e) { return 0; }
+})();
+const THUMP_VIBRATE = true;     // vibrar en celulares (solo Android lo permite)
+const THUMP_EARLY = 0.012;       // adelanto extra fijo: ver el latido un pelo antes se siente más pegado al sonido que verlo tarde
+// Lo que tarda la pantalla en mostrar el cuadro se mide solo (≈ 1,5 cuadros): en celulares lentos es más
+let thumpFrameDt = 1 / 60;
+let thumpLastNow = 0;
+function frameLead() {
+    return Math.max(0.016, Math.min(0.06, thumpFrameDt * 1.5)) + THUMP_EARLY;
+}
+const THUMP_DEBUG = false;      // true = muestra en la consola (F12) el ajuste medido en cada calibración
+
+const CALIB_WINDOW = 0.12;      // segundos alrededor del golpe donde se busca el impacto real
+const CALIB_MIN_RATIO = 1.6;    // cuánto debe subir la energía para aceptar la medición
+const CALIB_KEEP = 9;           // cuántas mediciones recientes se promedian (mediana)
+const CALIB_CHUNK = 256;        // muestras por tramo del analizador (≈ 6 ms)
+const CALIB_CHUNKS = 8;         // tramos que se miran por cuadro (≈ 46 ms: no se pierde el golpe aunque la pantalla vaya a 30 cuadros)
+
+const thumpFlash = document.createElement('div');
+thumpFlash.setAttribute('aria-hidden', 'true');
+thumpFlash.style.cssText =
+    'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;mix-blend-mode:screen;' +
+    'background:radial-gradient(circle at 50% 45%, rgba(236,72,153,0.38), rgba(168,85,247,0.18) 45%, transparent 72%);';
+document.body.appendChild(thumpFlash);
+
+const thumpReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const thumpRoots = document.getElementById('roots');
+
+// Reloj preciso: audio.currentTime avanza a saltos, así que se suaviza con el reloj de la pantalla
+let clockBase = 0;       // segundo de la canción menos el reloj de la pantalla
+let clockPaused = true;
+function preciseAudioTime(perfMs) {
+    const perf = perfMs / 1000;
+    const ct = audio.currentTime;
+    if (audio.paused) {
+        clockPaused = true;
+        clockBase = ct - perf;
+        return ct;
+    }
+    const measured = ct - perf;
+    if (clockPaused || Math.abs(measured - clockBase) > 0.12) clockBase = measured;   // salto: reiniciar
+    else clockBase += (measured - clockBase) * 0.1;                                   // suavizar
+    clockPaused = false;
+    return perf + clockBase;
+}
+
+// Latencia de salida del aparato (parlantes, audífonos): el sonido se oye un poco después
+function outputLatency() {
+    const l = audioContext && audioContext.outputLatency;
+    return (l && isFinite(l)) ? Math.min(0.25, l) : 0;
+}
+
+/* ---------- Calibración automática con el audio real ---------- */
+
+let thumpAnalyser = null;
+let thumpAnalyserFailed = false;
+let thumpBuf = null;
+let calOffset = 0;               // cuánto se desvía el reloj respecto al audio real (segundos)
+const calSamples = [];
+let calTrack = null;             // golpe que se está midiendo: { hit, ratio, time }
+let calLastHit = null;
+let calPrevE = null;
+
+try {   // el último ajuste medido en este aparato sirve de punto de partida
+    const saved = parseFloat(localStorage.getItem('thumpCalOffset'));
+    if (isFinite(saved) && Math.abs(saved) <= 0.3) calOffset = saved;
+} catch (e) { /* sin almacenamiento: no pasa nada */ }
+
+function ensureThumpAnalyser() {
+    if (thumpAnalyser || thumpAnalyserFailed || !audioContext || !source) return;
+    try {
+        thumpAnalyser = audioContext.createAnalyser();
+        thumpAnalyser.fftSize = CALIB_CHUNK * CALIB_CHUNKS;
+        thumpAnalyser.smoothingTimeConstant = 0;
+        const mute = audioContext.createGain();      // salida en silencio: solo para que el analizador trabaje
+        mute.gain.value = 0;
+        source.connect(thumpAnalyser);
+        thumpAnalyser.connect(mute);
+        mute.connect(audioContext.destination);
+        thumpBuf = new Float32Array(thumpAnalyser.fftSize);
+    } catch (e) {
+        thumpAnalyser = null;
+        thumpAnalyserFailed = true;
+    }
+}
+
+function median(list) {
+    const a = list.slice().sort((x, y) => x - y);
+    const m = a.length >> 1;
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+function finishCalibration() {
+    if (calTrack && calTrack.ratio >= CALIB_MIN_RATIO) {
+        const sample = Math.max(-0.12, Math.min(0.12, calTrack.time - calTrack.hit));
+        calSamples.push(sample);
+        if (calSamples.length > CALIB_KEEP) calSamples.shift();
+        calOffset = median(calSamples);
+        try { localStorage.setItem('thumpCalOffset', String(calOffset)); } catch (e) { /* nada */ }
+        if (THUMP_DEBUG) {
+            console.log('[latido] golpe ' + calTrack.hit.toFixed(3) + ' s: medido ' +
+                (sample * 1000).toFixed(0) + ' ms, ajuste actual ' + (calOffset * 1000).toFixed(0) + ' ms');
+        }
+    }
+    calLastHit = calTrack ? calTrack.hit : calLastHit;
+    calTrack = null;
+    calPrevE = null;
+}
+
+// Cada cuadro: si hay un golpe de calibración cerca, busca el instante exacto en que sube la energía
+function calibrationStep(t, now) {
+    if (!thumpAnalyser || !audioContext || audioContext.state !== 'running') return;
+
+    if (calLastHit !== null && t < calLastHit - 0.5) calLastHit = null;   // se retrocedió la canción
+
+    if (calTrack) {
+        if (t > calTrack.hit + CALIB_WINDOW) { finishCalibration(); return; }
+        if (t < calTrack.hit - CALIB_WINDOW - 0.1) { calTrack = null; calPrevE = null; return; }
+    } else {
+        for (const h of CALIB_TARGETS) {
+            if (h !== calLastHit && t >= h - CALIB_WINDOW - 0.03 && t <= h + CALIB_WINDOW) {
+                calTrack = { hit: h, ratio: 0, time: h };
+                calPrevE = null;
+                break;
+            }
+        }
+        if (!calTrack) return;
+    }
+
+    thumpAnalyser.getFloatTimeDomainData(thumpBuf);
+    const sr = audioContext.sampleRate;
+    // la lectura se hizo unos ms después del inicio del cuadro: se corrige esa diferencia
+    const tRead = t + Math.max(0, Math.min(0.05, (performance.now() - now) / 1000));
+    const N = CALIB_CHUNKS;
+    const e = [];
+    for (let k = 0; k < N; k++) {
+        let sum = 0;
+        for (let i = k * CALIB_CHUNK; i < (k + 1) * CALIB_CHUNK; i++) sum += thumpBuf[i] * thumpBuf[i];
+        e.push(sum / CALIB_CHUNK + 1e-9);
+    }
+    for (let k = 0; k < N; k++) {
+        const prev = k === 0
+            ? (calPrevE !== null ? calPrevE : e[0])
+            : (e.slice(0, k).reduce((a, b) => a + b, 0) / k);
+        const ratio = e[k] / prev;
+        const tc = tRead - (N - k) * CALIB_CHUNK / sr + CALIB_CHUNK / (2 * sr);   // instante de ese tramo
+        if (Math.abs(tc - calTrack.hit) <= CALIB_WINDOW && ratio > calTrack.ratio) {
+            calTrack.ratio = ratio;
+            calTrack.time = tc;
+        }
+    }
+    calPrevE = e[N - 1];
+}
+
+/* ---------- Primer golpe de cada coro: se dispara al oír el impacto real ---------- */
+
+// Ajuste fino SOLO del primer golpe de cada coro [coro 1 (0:59), coro 2 (2:10)], en segundos.
+// Si se ve tarde, poner un número negativo (ej. -0.03); si se ve antes del sonido, positivo.
+const ENTRY_OFFSETS = [0, 0];
+const ENTRY_POWER = 1.6;        // fuerza del primer golpe de cada coro (los demás van de 0.6 a 1): es el más grande
+const ENTRY_FALLBACK = 0.05;    // si no se detecta el impacto, se dispara con el reloj pasado este margen (s)
+const ENTRY_MIN_RATIO = 2.2;    // cuánto debe subir la energía para aceptar el impacto
+const ENTRY_MAX_DEV = 0.09;     // el impacto detectado debe estar a menos de esto del segundo esperado
+let entryHit = null;            // golpe de entrada que se está vigilando
+let entryAt = null;             // segundo (reloj) en que hay que disparar, según el impacto real
+let entryPrevE = null;
+
+function entryOffsetFor(hit) {
+    const i = THUMPS.findIndex(h => h[0] === hit && h[1] >= 0.99);
+    const n = THUMPS.slice(0, i + 1).filter(h => h[1] >= 0.99).length - 1;
+    return ENTRY_OFFSETS[Math.max(0, n)] || 0;
+}
+
+// Cada cuadro cerca del golpe de entrada: busca el instante exacto en que sube la energía del audio real
+function entryDetectStep(hit, t, now) {
+    if (entryHit !== hit) { entryHit = hit; entryAt = null; entryPrevE = null; }
+    if (entryAt !== null || !thumpAnalyser || !audioContext || audioContext.state !== 'running') return;
+    if (t < hit - 0.2 || t > hit + 0.25) return;
+
+    thumpAnalyser.getFloatTimeDomainData(thumpBuf);
+    const sr = audioContext.sampleRate;
+    const tRead = t + Math.max(0, Math.min(0.05, (performance.now() - now) / 1000));
+    const N = CALIB_CHUNKS;
+    const e = [];
+    for (let k = 0; k < N; k++) {
+        let sum = 0;
+        for (let i = k * CALIB_CHUNK; i < (k + 1) * CALIB_CHUNK; i++) sum += thumpBuf[i] * thumpBuf[i];
+        e.push(sum / CALIB_CHUNK + 1e-9);
+    }
+    for (let k = 0; k < N; k++) {
+        const prev = k === 0
+            ? (entryPrevE !== null ? entryPrevE : e[0])
+            : (e.slice(0, k).reduce((a, b) => a + b, 0) / k);
+        const tc = tRead - (N - k) * CALIB_CHUNK / sr + CALIB_CHUNK / (2 * sr);
+        if (e[k] / prev >= ENTRY_MIN_RATIO && e[k] > 1e-6 && Math.abs(tc - (hit + calOffset)) <= ENTRY_MAX_DEV) {
+            entryAt = tc + outputLatency() - frameLead() + THUMP_OFFSET + thumpUrlOffset + entryOffsetFor(hit);
+            break;
+        }
+    }
+    entryPrevE = e[N - 1];
+}
+
+/* ---------- Latidos ---------- */
+
+let thumpIndex = 0;
+let thumpLastT = 0;
+const thumpPulses = [];       // latidos en curso: { start (ms), power }
+let thumpActive = false;
+
+function triggerThump(power, startMs) {
+    if (thumpReduced) return;
+    thumpPulses.push({ start: startMs, power });                    // "lub"
+    thumpPulses.push({ start: startMs + 175, power: power * 0.6 }); // "dub"
+    if (THUMP_VIBRATE && navigator.vibrate) navigator.vibrate([28, 90, 16]);
+}
+
+// Forma de un latido: sube muy rápido (30 ms) y baja suave
+function pulseShape(ageSec) {
+    const attack = 0.03;
+    if (ageSec < 0) return 0;
+    if (ageSec < attack) return Math.pow(ageSec / attack, 0.7);
+    return Math.exp(-(ageSec - attack) / 0.11);
+}
+
+function animateThump(now) {
+    requestAnimationFrame(animateThump);
+    if (thumpLastNow) {
+        const dt = (now - thumpLastNow) / 1000;
+        if (dt > 0.004 && dt < 0.1) thumpFrameDt += (dt - thumpFrameDt) * 0.1;
+    }
+    thumpLastNow = now;
+    const t = preciseAudioTime(now);
+
+    if (!audio.paused) {
+        ensureThumpAnalyser();
+        calibrationStep(t, now);
+    }
+
+    // Instante (en segundos de la canción) en que el reloj debe disparar cada golpe:
+    // desvío medido + latencia de salida - lo que tarda la pantalla en dibujar
+    const shift = calOffset + outputLatency() - frameLead() + THUMP_OFFSET + thumpUrlOffset;
+
+    // Si se movió la canción, reubicar el golpe que sigue
+    if (t < thumpLastT - 0.05 || t > thumpLastT + 0.6) {
+        thumpIndex = THUMPS.findIndex(h => h[0] + shift >= t - 0.05);
+        if (thumpIndex === -1) thumpIndex = THUMPS.length;
+        entryHit = null; entryAt = null; entryPrevE = null;
+    }
+    thumpLastT = t;
+
+    if (!audio.paused) {
+        while (thumpIndex < THUMPS.length) {
+            const h = THUMPS[thumpIndex];
+            let fireAt = h[0] + shift;
+            if (h[1] >= 0.99) {   // primer golpe de un coro: se afina con el impacto real del audio
+                const listening = thumpAnalyser && audioContext && audioContext.state === 'running';
+                if (listening) {
+                    entryDetectStep(h[0], t, now);
+                    fireAt = (entryAt !== null && entryHit === h[0])
+                        ? entryAt
+                        : h[0] + shift + ENTRY_FALLBACK + entryOffsetFor(h[0]);
+                } else {
+                    fireAt += entryOffsetFor(h[0]);
+                }
+            }
+            if (t < fireAt) break;
+            const late = t - fireAt;   // cuánto nos pasamos dentro de este cuadro
+            const isEntry = h[1] >= 0.99;
+            // Si el golpe ya quedó muy atrás (pestaña inactiva), se salta; el de entrada del coro casi nunca
+            if (late < (isEntry ? 0.6 : 0.15)) triggerThump(isEntry ? ENTRY_POWER : h[1], now - Math.min(0.05, late) * 1000);
+            thumpIndex++;
+        }
+    }
+
+    // Fuerza actual = suma de los latidos en curso
+    let level = 0;
+    for (let i = thumpPulses.length - 1; i >= 0; i--) {
+        const age = (now - thumpPulses[i].start) / 1000;
+        if (age > 1) { thumpPulses.splice(i, 1); continue; }
+        level += thumpPulses[i].power * pulseShape(age);
+    }
+    level = Math.min(1.9, level);
+
+    if (level < 0.004) {
+        if (thumpActive) {
+            thumpActive = false;
+            cardEl.style.transform = '';
+            thumpRoots.style.transform = '';
+            thumpFlash.style.opacity = 0;
+        }
+        return;
+    }
+    thumpActive = true;
+    cardEl.style.transform = `scale(${1 + THUMP_SCALE * level})`;
+    thumpRoots.style.transform = `scale(${1 + THUMP_SCALE * 0.35 * level})`;
+    thumpFlash.style.opacity = Math.min(1, level * 0.9);
+}
+requestAnimationFrame(animateThump);
+
+/* =====================================================
+   FINAL DE LA CANCIÓN: TODO SE DESVANECE
+   En los últimos FINALE_SECONDS la tarjeta se desenfoca y se hunde en la
+   oscuridad mientras suben chispas y corazones, salen ondas desde la luna y,
+   a FINALE_BIG_AT segundos del final, hay un último latido grande con
+   explosión de mariposas. Al terminar queda la pantalla oscura con un
+   corazón latiendo y el mensaje; al tocarla se vuelve al inicio.
+   Todo depende del segundo de la canción: si se adelanta o atrasa, se adapta.
+   ===================================================== */
+
+const FINALE_SECONDS = 9;       // cuánto dura el desvanecimiento antes del final
+const FINALE_BIG_AT = 4;        // segundos antes del final en que ocurre el último latido grande
+const FINALE_SPARKS_MAX = 260;  // máximo de chispas y corazones a la vez
+const FINALE_RING_TIMES = [0.4, 2.4];   // segundos desde que empieza el final en que sale una onda desde la luna
+
+const finaleOverlay = document.createElement('div');
+finaleOverlay.setAttribute('aria-hidden', 'true');
+finaleOverlay.style.cssText =
+    'position:fixed;inset:0;z-index:12;opacity:0;pointer-events:none;display:flex;flex-direction:column;' +
+    'align-items:center;justify-content:center;gap:18px;text-align:center;cursor:pointer;' +
+    'background:radial-gradient(ellipse at 50% 45%, #1b0b30 0%, #08040f 60%, #030208 100%);';
+const finaleHeart = document.createElement('div');
+finaleHeart.textContent = '♥';
+finaleHeart.style.cssText =
+    'font-size:5.2rem;line-height:1;color:#f9a8d4;opacity:0;' +
+    'text-shadow:0 0 18px #ec4899,0 0 42px #a855f7,0 0 80px #ec4899;';
+const finaleMsg = document.createElement('div');
+finaleMsg.textContent = GIFT_TEXT;
+finaleMsg.style.cssText =
+    "font-family:'Dancing Script','Segoe Script','Brush Script MT',cursive;font-size:2rem;line-height:1.3;" +
+    'white-space:pre-line;color:#f5d0fe;opacity:0;text-shadow:0 0 10px #ec4899,0 0 22px #a855f7;';
+const finaleHint = document.createElement('div');
+finaleHint.textContent = 'toca para volver a empezar';
+finaleHint.style.cssText = 'font-size:0.8rem;letter-spacing:1px;color:#c4b5fd;opacity:0;margin-top:14px;';
+finaleOverlay.append(finaleHeart, finaleMsg, finaleHint);
+document.body.appendChild(finaleOverlay);
+
+const finaleCanvas = document.createElement('canvas');
+finaleCanvas.setAttribute('aria-hidden', 'true');
+finaleCanvas.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:13;pointer-events:none;';
+document.body.appendChild(finaleCanvas);
+const fCtx = finaleCanvas.getContext('2d');
+function resizeFinaleCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    finaleCanvas.width = window.innerWidth * dpr;
+    finaleCanvas.height = window.innerHeight * dpr;
+    fCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeFinaleCanvas);
+resizeFinaleCanvas();
+
+const finaleSparks = [];
+const finaleRings = [];
+let finaleEnded = false;
+let finaleBigDone = false;
+let finaleRingsDone = 0;
+let finaleEndedAt = 0;
+let finaleLastFrame = performance.now();
+let finaleDrawn = false;
+
+function finaleSmooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+
+function finaleReset() {
+    finaleEnded = false;
+    finaleBigDone = false;
+    finaleRingsDone = 0;
+    finaleOverlay.style.pointerEvents = 'none';
+}
+
+audio.addEventListener('ended', () => {
+    finaleEnded = true;
+    finaleEndedAt = performance.now();
+    playBtn.textContent = '▶';
+});
+audio.addEventListener('play', () => { if (finaleEnded) finaleReset(); });
+audio.addEventListener('seeking', finaleReset);
+
+// Tocar la pantalla final: volver al inicio (sin reproducir solo)
+finaleOverlay.addEventListener('click', () => {
+    // durante el video final no se puede reiniciar; antes de que empiece o cuando termina, sí
+    if (!finaleEnded || !(outroState === 'idle' || outroState === 'done')) return;
+    finaleReset();
+    audio.currentTime = 0;
+    playBtn.textContent = '▶';
+});
+
+function spawnFinaleSpark(W, H, heart) {
+    finaleSparks.push({
+        x: Math.random() * W,
+        y: H * (0.35 + Math.random() * 0.7),
+        vx: (Math.random() - 0.5) * 24,
+        vy: -(35 + Math.random() * 85),
+        r: heart ? 9 + Math.random() * 14 : 1 + Math.random() * 2.6,
+        hue: 270 + Math.random() * 70,
+        phase: Math.random() * 10,
+        age: 0,
+        life: 2.6 + Math.random() * 2.6,
+        heart
+    });
+}
+
+function spawnFinaleRing(big) {
+    const m = moonCenter();
+    finaleRings.push({ x: m.x, y: m.y, age: 0, life: big ? 2.8 : 2.2, speed: big ? 520 : 330, big });
+}
+
+function animateFinale(now) {
+    requestAnimationFrame(animateFinale);
+    const dt = Math.min(0.05, (now - finaleLastFrame) / 1000);
+    finaleLastFrame = now;
+
+    const D = audio.duration;
+    const t = audio.currentTime;
+    const W = window.innerWidth, H = window.innerHeight;
+    let f = 0;
+    if (isFinite(D) && D > FINALE_SECONDS) {
+        f = finaleEnded ? 1 : Math.max(0, Math.min(1, (t - (D - FINALE_SECONDS)) / FINALE_SECONDS));
+    }
+    const sinceStart = f * FINALE_SECONDS;
+
+    if (f === 0) {
+        // fuera del final: dejar todo como estaba
+        if (finaleOverlay.style.opacity !== '0') {
+            finaleOverlay.style.opacity = 0;
+            finaleHeart.style.opacity = 0;
+            finaleMsg.style.opacity = 0;
+            finaleHint.style.opacity = 0;
+            cardEl.style.filter = '';
+        }
+        finaleBigDone = false;
+        finaleRingsDone = 0;
+        if (finaleDrawn) { fCtx.clearRect(0, 0, W, H); finaleDrawn = false; finaleSparks.length = 0; finaleRings.length = 0; }
+        return;
+    }
+
+    // Todo se hunde en la oscuridad y la tarjeta se desenfoca
+    const dark = finaleSmooth((f - 0.42) / 0.58);
+    finaleOverlay.style.opacity = dark;
+    cardEl.style.filter = dark > 0.01 ? `blur(${(dark * 7).toFixed(2)}px)` : '';
+
+    // Corazón y mensaje aparecen al final; el corazón late solo
+    const show = finaleSmooth((f - 0.8) / 0.2);
+    const beat = 1 + 0.07 * Math.max(0, Math.sin(now / 1000 * 2 * Math.PI * 1.1)) ** 2;
+    finaleHeart.style.opacity = show * (1 - outroHide);
+    finaleHeart.style.transform = `scale(${beat.toFixed(3)})`;
+    finaleMsg.style.opacity = finaleSmooth((f - 0.88) / 0.12) * (1 - outroHide);
+    if (finaleEnded) {
+        finaleOverlay.style.pointerEvents = 'auto';
+        finaleHint.style.opacity = (outroHintAt === null) ? 0 : finaleSmooth((now - outroHintAt) / 1200) * 0.7;
+    } else {
+        finaleHint.style.opacity = 0;
+    }
+
+    if (!thumpReduced && !audio.paused && !finaleEnded) {
+        // Ondas desde la luna
+        while (finaleRingsDone < FINALE_RING_TIMES.length && sinceStart >= FINALE_RING_TIMES[finaleRingsDone]) {
+            spawnFinaleRing(false);
+            finaleRingsDone++;
+        }
+        // Último latido grande: explosión de mariposas, onda grande y destello
+        if (!finaleBigDone && t >= D - FINALE_BIG_AT && t < D - FINALE_BIG_AT + 1) {
+            finaleBigDone = true;
+            triggerThump(ENTRY_POWER, now);
+            for (let i = 0; i < 4; i++) spawnBurst(1);
+            lightPulse = 1;
+            spawnFinaleRing(true);
+        }
+        // Chispas y corazones que suben
+        const rate = 70 * finaleSmooth(f / 0.25) * (1 - finaleSmooth((f - 0.78) / 0.22));
+        let n = rate * dt + Math.random();
+        for (; n >= 1 && finaleSparks.length < FINALE_SPARKS_MAX; n--) spawnFinaleSpark(W, H, Math.random() < 0.16);
+    }
+    if (t >= D - FINALE_BIG_AT) finaleBigDone = true;
+
+    // Dibujo
+    fCtx.clearRect(0, 0, W, H);
+    finaleDrawn = true;
+
+    for (let i = finaleRings.length - 1; i >= 0; i--) {
+        const r = finaleRings[i];
+        r.age += dt;
+        if (r.age >= r.life) { finaleRings.splice(i, 1); continue; }
+        const k = r.age / r.life;
+        fCtx.globalAlpha = Math.pow(1 - k, 1.6) * (r.big ? 0.95 : 0.65);
+        fCtx.strokeStyle = r.big ? '#f9a8d4' : '#c084fc';
+        fCtx.shadowColor = '#ec4899';
+        fCtx.shadowBlur = 22;
+        fCtx.lineWidth = (r.big ? 5 : 3) * (1 - k * 0.7);
+        fCtx.beginPath();
+        fCtx.arc(r.x, r.y, 20 + r.age * r.speed, 0, Math.PI * 2);
+        fCtx.stroke();
+    }
+
+    for (let i = finaleSparks.length - 1; i >= 0; i--) {
+        const s = finaleSparks[i];
+        s.age += dt;
+        if (s.age >= s.life) { finaleSparks.splice(i, 1); continue; }
+        s.x += (s.vx + Math.sin(s.age * 2 + s.phase) * 14) * dt;
+        s.y += s.vy * dt;
+        const k = s.age / s.life;
+        const alpha = Math.min(1, k * 6) * (1 - k) * (0.6 + 0.4 * Math.sin(s.age * 7 + s.phase));
+        fCtx.globalAlpha = Math.max(0, alpha);
+        fCtx.fillStyle = `hsl(${s.hue}, 95%, 76%)`;
+        fCtx.shadowColor = `hsl(${s.hue}, 100%, 65%)`;
+        fCtx.shadowBlur = 12;
+        if (s.heart) {
+            fCtx.font = `${s.r}px sans-serif`;
+            fCtx.textAlign = 'center';
+            fCtx.fillText('♥', s.x, s.y);
+        } else {
+            fCtx.beginPath();
+            fCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            fCtx.fill();
+        }
+    }
+    fCtx.globalAlpha = 1;
+    fCtx.shadowBlur = 0;
+}
+requestAnimationFrame(animateFinale);
+
+/* =====================================================
+   VIDEO FINAL CON EFECTO DE RECONSTRUCCIÓN
+   Cuando la canción termina y todo se desvanece (corazón y mensaje sobre la
+   pantalla oscura), el video fotos/mi_amor.mp4 se arma solo: se corta en
+   piezas que vuelan desde todos lados, giran y encajan hasta formar la imagen
+   mientras el video ya está corriendo. Luego queda el video con un marco
+   brillante. Al terminar el video vuelven el corazón y el mensaje; tocar la
+   pantalla vuelve al inicio.
+   Si el video no existe o no carga, se queda la pantalla final de siempre.
+   ===================================================== */
+
+const OUTRO_SRC = 'fotos/mi_amor.mp4';
+const OUTRO_DELAY = 2200;           // ms que se queda el corazón antes de reconstruir el video
+const OUTRO_PRELOAD_BEFORE = 40;    // segundos antes del final en que empieza a descargarse el video
+const RECON_SECONDS = 3.8;          // duración de la reconstrucción
+const RECON_PIECE = 54;             // tamaño aproximado de cada pieza (px): más chico = más piezas
+const OUTRO_WAIT_MAX = 12000;       // ms máximos esperando que cargue el video
+
+const outroVideo = document.createElement('video');
+outroVideo.setAttribute('playsinline', '');
+outroVideo.setAttribute('webkit-playsinline', '');
+outroVideo.playsInline = true;
+outroVideo.preload = 'none';
+outroVideo.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain;background:#000;opacity:0;transition:opacity .45s ease;';
+
+const outroBox = document.createElement('div');
+outroBox.style.cssText =
+    'position:relative;width:640px;height:360px;border-radius:14px;overflow:hidden;' +
+    'border:2px solid rgba(249,168,212,0.75);box-shadow:0 0 0 rgba(236,72,153,0);transition:box-shadow 1.2s ease;';
+outroBox.appendChild(outroVideo);
+
+const reconCanvas = document.createElement('canvas');
+reconCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+const rCtx = reconCanvas.getContext('2d');
+
+const outroSoundHint = document.createElement('div');
+outroSoundHint.textContent = 'toca el video para activar el sonido';
+outroSoundHint.style.cssText =
+    'position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:0.85rem;color:#f5d0fe;' +
+    'text-shadow:0 0 8px #ec4899;opacity:0;transition:opacity .4s;pointer-events:none;';
+
+const outroStage = document.createElement('div');
+outroStage.setAttribute('aria-hidden', 'true');
+outroStage.style.cssText =
+    'position:fixed;inset:0;z-index:14;display:flex;align-items:center;justify-content:center;' +
+    'opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s ease;';
+outroStage.append(outroBox, reconCanvas, outroSoundHint);
+document.body.appendChild(outroStage);
+
+let outroState = 'idle';        // idle → wait → recon → play → done
+let outroHide = 0;              // 0..1: cuánto se esconden el corazón y el mensaje
+let outroHideTarget = 0;
+let outroHintAt = null;         // desde cuándo se muestra "toca para volver a empezar"
+let outroFailed = false;
+let outroLoadStarted = false;
+let outroWaitSince = 0;
+let outroReconStart = 0;
+let outroTiles = [];
+let outroCols = 1, outroRows = 1, outroTileW = 1, outroTileH = 1;
+let outroLast = performance.now();
+
+outroVideo.addEventListener('error', () => { outroFailed = true; });
+outroVideo.addEventListener('ended', () => {
+    if (outroState !== 'play') return;
+    outroState = 'done';
+    outroHideTarget = 0;
+    outroHintAt = performance.now() + 1500;
+    outroStage.style.transition = 'opacity 1.6s ease';
+    outroStage.style.opacity = 0;
+    outroVideo.style.pointerEvents = 'none';
+    setTimeout(() => { if (outroState === 'done') outroStage.style.visibility = 'hidden'; }, 1800);
+});
+// Si el navegador no dejó reproducir con sonido, un toque lo activa
+outroVideo.addEventListener('click', () => {
+    if (outroVideo.muted) { outroVideo.muted = false; outroSoundHint.style.opacity = 0; }
+});
+
+function startOutroLoad() {
+    if (outroLoadStarted || outroFailed) return;
+    outroLoadStarted = true;
+    outroVideo.preload = 'auto';
+    outroVideo.src = OUTRO_SRC;
+    outroVideo.load();
+}
+
+function outroLayout() {
+    const vw = outroVideo.videoWidth || 16, vh = outroVideo.videoHeight || 9;
+    const k = Math.min(Math.min(window.innerWidth * 0.94, 960) / vw, (window.innerHeight * 0.84) / vh);
+    outroBox.style.width = Math.max(120, Math.round(vw * k)) + 'px';
+    outroBox.style.height = Math.max(70, Math.round(vh * k)) + 'px';
+    const dpr = window.devicePixelRatio || 1;
+    reconCanvas.width = window.innerWidth * dpr;
+    reconCanvas.height = window.innerHeight * dpr;
+    rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', () => { if (outroState === 'recon' || outroState === 'play') outroLayout(); });
+
+// Corta el video en piezas y decide desde dónde vuela cada una
+function buildOutroTiles() {
+    const r = outroBox.getBoundingClientRect();
+    outroCols = Math.max(8, Math.min(20, Math.round(r.width / RECON_PIECE)));
+    outroTileW = r.width / outroCols;
+    outroRows = Math.max(4, Math.round(r.height / outroTileW));
+    outroTileH = r.height / outroRows;
+    const cx0 = window.innerWidth / 2, cy0 = window.innerHeight / 2;
+    const far = Math.max(window.innerWidth, window.innerHeight);
+    const half = Math.hypot(r.width / 2, r.height / 2);
+    outroTiles = [];
+    for (let rr = 0; rr < outroRows; rr++) {
+        for (let cc = 0; cc < outroCols; cc++) {
+            const x = r.left + (cc + 0.5) * outroTileW, y = r.top + (rr + 0.5) * outroTileH;
+            const dn = Math.min(1, Math.hypot(x - cx0, y - cy0) / half);
+            const a = Math.random() * Math.PI * 2, d = far * (0.45 + Math.random() * 0.7);
+            outroTiles.push({
+                cc, rr, x, y,
+                sx: cx0 + Math.cos(a) * d, sy: cy0 + Math.sin(a) * d,
+                rot0: (Math.random() - 0.5) * 7,
+                sc0: 0.3 + Math.random() * 1.4,
+                curve: (Math.random() - 0.5) * 220,
+                delay: (0.55 * Math.random() + 0.45 * dn) * 2.0   // las del centro llegan primero, con algo de azar
+            });
+        }
+    }
+}
+
+function drawRecon(t) {
+    const W = window.innerWidth, H = window.innerHeight;
+    rCtx.clearRect(0, 0, W, H);
+    if (outroVideo.readyState < 2 || !outroVideo.videoWidth) return;
+    const sw = outroVideo.videoWidth / outroCols, sh = outroVideo.videoHeight / outroRows;
+    const tw = outroTileW, th = outroTileH;
+    for (const tl of outroTiles) {
+        const p = Math.max(0, Math.min(1, (t - tl.delay) / 1.7));
+        if (p <= 0) continue;
+        const e = 1 - Math.pow(1 - p, 3);
+        const dx = tl.x - tl.sx, dy = tl.y - tl.sy, len = Math.hypot(dx, dy) || 1;
+        const off = Math.sin(e * Math.PI) * tl.curve;           // trayectoria curva, no recta
+        const x = tl.sx + dx * e + (-dy / len) * off;
+        const y = tl.sy + dy * e + (dx / len) * off;
+        const sc = tl.sc0 + (1 - tl.sc0) * e;
+        rCtx.save();
+        rCtx.globalAlpha = Math.min(1, p * 3);
+        rCtx.translate(x, y);
+        rCtx.rotate(tl.rot0 * (1 - e));
+        rCtx.scale(sc, sc);
+        rCtx.drawImage(outroVideo, tl.cc * sw, tl.rr * sh, sw, sh, -tw / 2 - 0.4, -th / 2 - 0.4, tw + 0.8, th + 0.8);
+        if (p < 1) {   // mientras viaja: tinte rosado y borde brillante
+            rCtx.fillStyle = `rgba(236,72,153,${0.45 * (1 - e)})`;
+            rCtx.fillRect(-tw / 2, -th / 2, tw, th);
+            rCtx.strokeStyle = `rgba(249,168,212,${0.9 * (1 - e)})`;
+            rCtx.lineWidth = 1;
+            rCtx.strokeRect(-tw / 2, -th / 2, tw, th);
+        }
+        rCtx.restore();
+    }
+}
+
+function outroReset() {
+    if (outroState === 'idle' && outroHide === 0 && outroHintAt === null) return;
+    outroState = 'idle';
+    outroHide = outroHideTarget = 0;
+    outroHintAt = null;
+    try { outroVideo.pause(); outroVideo.currentTime = 0; } catch (e) { /* nada */ }
+    outroVideo.muted = false;
+    outroVideo.style.opacity = 0;
+    outroVideo.style.pointerEvents = 'none';
+    outroBox.style.boxShadow = '0 0 0 rgba(236,72,153,0)';
+    outroSoundHint.style.opacity = 0;
+    outroStage.style.transition = 'opacity .5s ease';
+    outroStage.style.opacity = 0;
+    outroStage.style.visibility = 'hidden';
+    rCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+function startOutroPlay() {
+    outroLayout();
+    buildOutroTiles();
+    outroStage.style.visibility = 'visible';
+    outroStage.style.transition = 'opacity .4s ease';
+    outroStage.style.opacity = 1;
+    outroVideo.currentTime = 0;
+    const pr = outroVideo.play();
+    if (pr && pr.catch) {
+        pr.catch(() => {     // sin permiso para sonido: reproducir mudo y avisar
+            outroVideo.muted = true;
+            outroSoundHint.style.opacity = 1;
+            outroVideo.play().catch(() => { outroFailed = true; });
+        });
+    }
+    outroReconStart = performance.now();
+    outroState = 'recon';
+}
+
+function animateOutro(now) {
+    requestAnimationFrame(animateOutro);
+    const dt = Math.min(0.05, (now - outroLast) / 1000);
+    outroLast = now;
+
+    // Empezar a descargar el video con tiempo, antes de que termine la canción
+    if (!outroLoadStarted && isFinite(audio.duration) && audio.duration > 0 &&
+        audio.currentTime >= audio.duration - OUTRO_PRELOAD_BEFORE) startOutroLoad();
+
+    if (!finaleEnded) { outroReset(); return; }
+    startOutroLoad();
+
+    outroHide += (outroHideTarget - outroHide) * Math.min(1, dt * 4);
+
+    if (outroFailed && (outroState === 'idle' || outroState === 'wait')) {
+        outroState = 'done';
+        outroHideTarget = 0;
+        if (outroHintAt === null) outroHintAt = finaleEndedAt + 2500;
+        return;
+    }
+
+    if (outroState === 'idle') {
+        if (now - finaleEndedAt >= OUTRO_DELAY) { outroState = 'wait'; outroWaitSince = now; outroHideTarget = 1; }
+    } else if (outroState === 'wait') {
+        const waited = now - outroWaitSince;
+        if (outroVideo.readyState >= 3 || (outroVideo.readyState >= 2 && waited > 1500)) {
+            startOutroPlay();
+        } else if (waited > OUTRO_WAIT_MAX) {
+            outroFailed = true;
+        }
+    } else if (outroState === 'recon') {
+        const t = (now - outroReconStart) / 1000;
+        drawRecon(t);
+        if (t >= RECON_SECONDS) {
+            outroState = 'play';
+            outroVideo.style.opacity = 1;
+            outroVideo.style.pointerEvents = 'auto';
+            reconCanvas.style.transition = 'opacity .45s ease';
+            reconCanvas.style.opacity = 0;
+            // destello al encajar la última pieza
+            outroBox.style.boxShadow = '0 0 110px 24px rgba(249,168,212,0.95), 0 0 50px rgba(236,72,153,0.9)';
+            setTimeout(() => {
+                outroBox.style.boxShadow = '0 0 38px rgba(236,72,153,0.55), 0 0 90px rgba(168,85,247,0.4)';
+            }, 120);
+        }
+    } else if (outroState === 'play') {
+        if (reconCanvas.style.opacity === '0' && now - outroReconStart > (RECON_SECONDS + 0.6) * 1000) {
+            rCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+            reconCanvas.style.transition = '';
+            reconCanvas.style.opacity = 1;   // queda vacío; se muestra de nuevo en la próxima reconstrucción
+        }
+    }
+}
+requestAnimationFrame(animateOutro);

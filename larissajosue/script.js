@@ -1674,7 +1674,7 @@ let outroCols = 1, outroRows = 1, outroTileW = 1, outroTileH = 1;
 let outroLast = performance.now();
 
 outroVideo.addEventListener('error', () => { outroFailed = true; });
-outroVideo.addEventListener('ended', () => {
+function finishOutro() {
     if (outroState !== 'play') return;
     outroState = 'done';
     outroHideTarget = 0;
@@ -1682,8 +1682,10 @@ outroVideo.addEventListener('ended', () => {
     outroStage.style.transition = 'opacity 1.6s ease';
     outroStage.style.opacity = 0;
     outroVideo.style.pointerEvents = 'none';
+    ctlHide();
     setTimeout(() => { if (outroState === 'done') outroStage.style.visibility = 'hidden'; }, 1800);
-});
+}
+outroVideo.addEventListener('ended', finishOutro);
 // Si el navegador no dejó reproducir con sonido, un toque lo activa
 outroVideo.addEventListener('click', () => {
     if (outroVideo.muted) { outroVideo.muted = false; outroSoundHint.style.opacity = 0; }
@@ -1780,6 +1782,7 @@ function outroReset() {
     outroVideo.style.pointerEvents = 'none';
     outroBox.style.boxShadow = '0 0 0 rgba(236,72,153,0)';
     outroSoundHint.style.opacity = 0;
+    ctlHide();
     outroStage.style.transition = 'opacity .5s ease';
     outroStage.style.opacity = 0;
     outroStage.style.visibility = 'hidden';
@@ -1842,6 +1845,7 @@ function animateOutro(now) {
             outroState = 'play';
             outroVideo.style.opacity = 1;
             outroVideo.style.pointerEvents = 'auto';
+            ctlShow();
             reconCanvas.style.transition = 'opacity .45s ease';
             reconCanvas.style.opacity = 0;
             // destello al encajar la última pieza
@@ -1859,3 +1863,111 @@ function animateOutro(now) {
     }
 }
 requestAnimationFrame(animateOutro);
+
+/* =====================================================
+   CONTROLES DEL VIDEO FINAL
+   Barra sobre el video: pausa/play, barra para adelantar o atrasar (tocar o
+   arrastrar), tiempo, sonido y "Saltar" (pasa directo al final). Se esconde
+   sola a los 3 segundos; al tocar o mover sobre el video vuelve a aparecer.
+   Teclado: espacio = pausa, flechas = ±5 s.
+   ===================================================== */
+
+const CTL_HIDE_MS = 3200;       // milisegundos sin tocar antes de esconder la barra
+
+const outroCtl = document.createElement('div');
+outroCtl.style.cssText =
+    'position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:26px 12px 10px;' +
+    'background:linear-gradient(transparent,rgba(8,4,15,0.78));opacity:0;pointer-events:none;transition:opacity .3s ease;' +
+    'font-family:monospace;font-size:0.8rem;color:#f5d0fe;';
+function ctlButton(text, label) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.setAttribute('aria-label', label);
+    b.style.cssText =
+        'flex:none;background:rgba(236,72,153,0.22);border:1px solid #ec4899;color:#fff;border-radius:999px;' +
+        'padding:6px 12px;font-size:0.85rem;font-family:inherit;cursor:pointer;line-height:1;';
+    return b;
+}
+const ctlPlay = ctlButton('❚❚', 'Pausar');
+const ctlTime = document.createElement('span');
+ctlTime.style.cssText = 'flex:none;min-width:82px;text-align:center;';
+ctlTime.textContent = '0:00 / 0:00';
+const ctlSeek = document.createElement('input');
+ctlSeek.type = 'range';
+ctlSeek.min = 0; ctlSeek.max = 1000; ctlSeek.value = 0; ctlSeek.step = 1;
+ctlSeek.setAttribute('aria-label', 'Avance del video');
+ctlSeek.style.cssText = 'flex:1;min-width:0;height:24px;margin:0;accent-color:#ec4899;cursor:pointer;';
+const ctlMute = ctlButton('🔊', 'Sonido');
+const ctlSkip = ctlButton('Saltar ⏭', 'Saltar el video');
+outroCtl.append(ctlPlay, ctlTime, ctlSeek, ctlMute, ctlSkip);
+outroBox.appendChild(outroCtl);
+
+let ctlShownAt = 0;
+let ctlDragging = false;
+
+function ctlShow() {
+    if (outroState !== 'play') return;
+    ctlShownAt = performance.now();
+    outroCtl.style.opacity = 1;
+    outroCtl.style.pointerEvents = 'auto';
+}
+function ctlHide() {
+    outroCtl.style.opacity = 0;
+    outroCtl.style.pointerEvents = 'none';
+}
+function ctlRefresh() {
+    const d = outroVideo.duration;
+    if (isFinite(d) && d > 0) {
+        if (!ctlDragging) ctlSeek.value = Math.round((outroVideo.currentTime / d) * 1000);
+        ctlTime.textContent = formatTime(outroVideo.currentTime) + ' / ' + formatTime(d);
+    }
+    ctlPlay.textContent = outroVideo.paused ? '▶' : '❚❚';
+    ctlPlay.setAttribute('aria-label', outroVideo.paused ? 'Reproducir' : 'Pausar');
+    ctlMute.textContent = outroVideo.muted ? '🔇' : '🔊';
+}
+
+function ctlSeekBy(sec) {
+    const d = outroVideo.duration;
+    if (!isFinite(d)) return;
+    outroVideo.currentTime = Math.max(0, Math.min(d - 0.05, outroVideo.currentTime + sec));
+    ctlShow();
+}
+
+ctlPlay.addEventListener('click', () => {
+    if (outroVideo.paused) outroVideo.play().catch(() => {}); else outroVideo.pause();
+    ctlShow(); ctlRefresh();
+});
+ctlMute.addEventListener('click', () => {
+    outroVideo.muted = !outroVideo.muted;
+    outroSoundHint.style.opacity = 0;
+    ctlShow(); ctlRefresh();
+});
+ctlSkip.addEventListener('click', () => { outroVideo.pause(); finishOutro(); });
+
+ctlSeek.addEventListener('input', () => {
+    ctlDragging = true;
+    const d = outroVideo.duration;
+    if (isFinite(d) && d > 0) outroVideo.currentTime = (ctlSeek.value / 1000) * d;
+    ctlShow(); ctlRefresh();
+});
+['change', 'pointerup', 'touchend'].forEach(ev => ctlSeek.addEventListener(ev, () => { ctlDragging = false; }));
+
+// Tocar o mover sobre el video muestra la barra (y si estaba mudo por el navegador, activa el sonido)
+outroBox.addEventListener('pointermove', ctlShow);
+outroBox.addEventListener('pointerdown', ctlShow);
+outroVideo.addEventListener('click', () => { ctlRefresh(); });
+['timeupdate', 'play', 'pause', 'volumechange', 'loadedmetadata'].forEach(ev => outroVideo.addEventListener(ev, ctlRefresh));
+
+document.addEventListener('keydown', (e) => {
+    if (outroState !== 'play') return;
+    if (e.code === 'Space') { e.preventDefault(); ctlPlay.click(); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); ctlSeekBy(5); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); ctlSeekBy(-5); }
+});
+
+// Esconder sola la barra si no se toca (y dejarla fija si el video está en pausa)
+setInterval(() => {
+    if (outroState !== 'play') { if (outroCtl.style.opacity !== '0') ctlHide(); return; }
+    if (outroCtl.style.opacity === '0' && !outroVideo.paused && ctlShownAt === 0) return;
+    if (!outroVideo.paused && !ctlDragging && performance.now() - ctlShownAt > CTL_HIDE_MS) ctlHide();
+}, 400);

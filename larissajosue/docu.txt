@@ -210,6 +210,8 @@ RECON_PIECE        Tamaño de cada pieza en píxeles (ahora 54; más chico =
                    más piezas).
 OUTRO_PRELOAD_BEFORE  Segundos antes del final en que se empieza a descargar
                    el video (ahora 40).
+CTL_HIDE_MS        Milisegundos sin tocar antes de que se esconda la barra del
+                   video (ahora 3200).
 ROOTS_DONE_AT      Fracción de la canción en que las raíces terminan de
                    crecer (ahora 0.95 = al 95%).
 
@@ -338,6 +340,12 @@ Para que funcione al 100%, debes usar un servidor local:
    Si el navegador no deja reproducir con sonido, lo pone mudo y avisa que
    se toque el video para activarlo.
 
+22. Controles del video final: barra sobre el video con pausa/play, barra
+   para adelantar o atrasar (tocar o arrastrar), tiempo, sonido y "Saltar"
+   (pasa directo a la pantalla final). Se esconde sola a los 3 s y reaparece
+   al tocar o mover sobre el video. Teclado: espacio = pausa, flechas = ±5 s.
+   Bloque "CONTROLES DEL VIDEO FINAL" al final de script.js.
+
 (Este documento se actualiza con cada cambio que se haga al proyecto.)
 
------------------------------------------------------------------
+--------------------------------------------------

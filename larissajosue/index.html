@@ -17,6 +17,8 @@
     <canvas id="roots"></canvas>
 
     <div class="player-container">
+        <!-- Raíces con luces dentro del recuadro (copia de las de fondo) -->
+        <canvas id="cardRoots"></canvas>
         <!-- Ruta de la imagen -->
         <div class="moon-wrapper">
             <!-- Visualizador circular alrededor de la luna -->
@@ -39,7 +41,11 @@
         <div class="divider" aria-hidden="true"><span>♥</span></div>
 
         <div class="controls">
-            <input type="range" id="progressBar" value="0" min="0" max="100" step="0.1">
+            <!-- Barra de progreso ondulada con brillitos (el input es invisible y solo recibe el toque) -->
+            <div class="progress-wrap">
+                <canvas id="progressWave"></canvas>
+                <input type="range" id="progressBar" value="0" min="0" max="100" step="0.1" aria-label="Progreso de la canción">
+            </div>
             
             <div style="display: flex; justify-content: center;">
                 <button class="play-btn" id="playBtn">▶</button>

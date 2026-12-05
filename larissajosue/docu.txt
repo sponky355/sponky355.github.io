@@ -7,7 +7,7 @@ Este documento explica la estructura de carpetas, la función de cada archivo
 y todo lo que hace la página, para que funcione correctamente (tanto en
 local como en GitHub Pages).
 
-Última actualización: 5 de diciembre de 2026 (más detalles de diseño)
+Última actualización: 5 de diciembre de 2026 (barra de progreso con olas y brillitos)
 
 --------------------------------------------------
 1. ESTRUCTURA DE CARPETAS Y RUTAS
@@ -48,7 +48,9 @@ DISEÑO GENERAL
 - La luna tiene un resplandor suave rosado/morado que late detrás.
 - El mensaje usa una letra cursiva romántica (Dancing Script, de Google
   Fonts) con brillo neón, y debajo lleva una línea con un corazón.
-- La barra de progreso se va rellenando con degradado morado-rosa.
+- La barra de progreso es una onda que se mueve sola, crece con la música y
+  con cada golpe, se rellena con degradado morado-rosa y suelta brillitos
+  que titilan. La bolita brillante sigue la onda.
 - El botón de play suelta ondas rosadas mientras suena la canción.
 - La foto de pareja tiene un marco blanco brillante.
 - Al abrir la página la tarjeta aparece con un fundido suave.
@@ -84,7 +86,10 @@ DISEÑO GENERAL
 7) Raíces con luces (de fondo, detrás del reproductor)
    Nacen en todo el borde de la pantalla y crecen hacia el reproductor a
    medida que avanza la canción. Al llegar al 95% de la canción están
-   completas y rodean todo el reproductor. Las lucecitas se encienden cuando
+   completas y rodean todo el reproductor. Además hay una copia de las
+   raíces dentro del recuadro morado (canvas "cardRoots"), que crece desde
+   el borde de la tarjeta hacia adentro, esquivando la luna y los controles;
+   así también se ven en el celular. Las lucecitas se encienden cuando
    la rama llega a ellas, titilan y laten con cada golpe de la canción.
    Si se adelanta o atrasa la canción, las raíces crecen o se encogen hasta
    ese punto.
@@ -207,6 +212,18 @@ Para que funcione al 100%, debes usar un servidor local:
    vidrio, letra cursiva para el mensaje, adorno de corazón, barra de
    progreso con relleno degradado, ondas en el botón de play, resplandor tras
    la luna y marco en la foto.
+
+11. Raíces duplicadas dentro del recuadro morado (canvas "cardRoots" en
+   index.html, bloque "RAÍCES DENTRO DEL RECUADRO" al final de script.js y
+   estilos al final de styles.css). Usan el mismo avance de la canción, las
+   mismas luces y el mismo latido que las raíces de fondo.
+
+12. Barra de progreso ondulada con brillitos: canvas "progressWave" dentro
+   de ".progress-wrap" (index.html), bloque "BARRA DE PROGRESO CON OLAS Y
+   BRILLITOS" al final de script.js y estilos al final de styles.css. El input
+   range sigue existiendo pero es invisible: solo recibe el toque o arrastre.
+   Se puede ajustar en script.js: MAX_WAVE_SPARKS (cantidad de brillitos) y
+   en animateWave() la altura de la onda ("amp") y la velocidad (t * 2.4).
 
 (Este documento se actualiza con cada cambio que se haga al proyecto.)
 

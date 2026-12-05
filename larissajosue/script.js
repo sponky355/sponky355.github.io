@@ -679,3 +679,372 @@ progressBar.addEventListener('input', updateProgressFill);
 audio.addEventListener('play', () => playBtn.classList.add('playing'));
 audio.addEventListener('pause', () => playBtn.classList.remove('playing'));
 audio.addEventListener('ended', () => playBtn.classList.remove('playing'));
+
+/* =====================================================
+   RAÍCES DENTRO DEL RECUADRO MORADO (copia de las raíces de fondo)
+   Crecen desde el borde de la tarjeta hacia adentro, con el mismo avance
+   de la canción, las mismas luces y el mismo latido. Así se ven también
+   en el celular, donde la tarjeta ocupa casi toda la pantalla.
+   ===================================================== */
+
+const cardEl = document.querySelector('.player-container');
+const cardCanvas = document.getElementById('cardRoots');
+const cardCtx = cardCanvas.getContext('2d');
+const cardBranch = document.createElement('canvas');   // capa donde queda dibujada la madera
+const cardBranchCtx = cardBranch.getContext('2d');
+
+let cardSegs = [];
+let cardLights = [];
+let cardDrawnIndex = 0;
+let cardDrawnP = 0;
+let cardW = 0;
+let cardH = 0;
+
+function buildCardRoots() {
+    const dpr = window.devicePixelRatio || 1;
+    cardW = cardEl.clientWidth;
+    cardH = cardEl.clientHeight;
+    if (!cardW || !cardH) return;
+
+    for (const c of [cardCanvas, cardBranch]) {
+        c.width = cardW * dpr;
+        c.height = cardH * dpr;
+    }
+    cardCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cardBranchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cardSegs = [];
+    cardLights = [];
+    cardDrawnIndex = 0;
+    cardDrawnP = 0;
+
+    // Zonas donde NO crecen raíces: el círculo de la luna (con sus barras)
+    // y todo el contenido que queda debajo de ella
+    const cr = cardEl.getBoundingClientRect();
+    const mr = document.querySelector('.moon-wrapper').getBoundingClientRect();
+    const moonCx = mr.left + mr.width / 2 - cr.left;
+    const moonCy = mr.top + mr.height / 2 - cr.top;
+    const moonR = mr.width * 0.5;
+    const sideGap = 34;     // margen lateral libre para las raíces
+    const bottomGap = 26;   // margen inferior libre para las raíces
+
+    const blocked = (x, y) => {
+        const dx = x - moonCx, dy = y - moonCy;
+        if (dx * dx + dy * dy < moonR * moonR) return true;
+        return x > sideGap && x < cardW - sideGap && y > moonCy && y < cardH - bottomGap;
+    };
+
+    const cx = cardW / 2;
+    const cy = cardH / 2;
+    const rng = mulberry32(20260607 + 99);
+    const STEP = 4;
+    const LIGHT_MAX = 260;
+
+    function growBranch(x, y, ang, baseW, depth, t, steps) {
+        let turn = 0;
+        let sinceLight = rng() * 40;
+        let gap = 46 + rng() * 40;
+        let i = 0;
+
+        for (; i < steps; i++) {
+            turn += (rng() - 0.5) * 0.09;
+            turn *= 0.93;
+            turn = Math.max(-0.09, Math.min(0.09, turn));
+            ang += turn;
+
+            if (depth === 0) {   // las ramas principales se inclinan hacia el centro
+                let d = Math.atan2(cy - y, cx - x) - ang;
+                while (d > Math.PI) d -= 2 * Math.PI;
+                while (d < -Math.PI) d += 2 * Math.PI;
+                ang += d * 0.03;
+            }
+
+            const nx = x + Math.cos(ang) * STEP;
+            const ny = y + Math.sin(ang) * STEP;
+            if (i > 4 && (nx < -20 || nx > cardW + 20 || ny < -20 || ny > cardH + 20)) break;
+            if (blocked(nx, ny)) break;
+
+            t += STEP;
+            const w = Math.max(0.6, baseW * (1 - 0.6 * i / steps));
+            cardSegs.push({ x1: x, y1: y, x2: nx, y2: ny, w, t });
+            x = nx; y = ny;
+
+            sinceLight += STEP;
+            if (sinceLight > gap && w > 0.9 && cardLights.length < LIGHT_MAX) {
+                cardLights.push({ x, y, t, phase: rng() * 6.28, size: 18 + rng() * 14 });
+                sinceLight = 0;
+                gap = 46 + rng() * 40;
+            }
+
+            // Ramitas que salen de la rama
+            if (depth < 2 && i > 4 && i < steps - 8 && rng() < 0.05) {
+                const dir = rng() < 0.5 ? -1 : 1;
+                growBranch(x, y, ang + dir * (0.5 + rng() * 0.7), w * 0.68, depth + 1, t,
+                           Math.round((steps - i) * (0.3 + rng() * 0.4)));
+            }
+        }
+
+        // Una luz en la punta de las ramitas
+        if (depth >= 1 && i > 8 && cardLights.length < LIGHT_MAX) {
+            cardLights.push({ x, y, t, phase: rng() * 6.28, size: 16 + rng() * 10 });
+        }
+    }
+
+    // Puntos de partida repartidos por todo el borde de la tarjeta
+    const perimeter = 2 * (cardW + cardH);
+    const seeds = Math.max(14, Math.min(40, Math.round(perimeter / 50)));
+    const margin = 4;
+
+    for (let k = 0; k < seeds; k++) {
+        let pos = ((k + rng() * 0.6) / seeds) * perimeter;
+        let x, y;
+        if (pos < cardW) { x = pos; y = -margin; }
+        else if ((pos -= cardW) < cardH) { x = cardW + margin; y = pos; }
+        else if ((pos -= cardH) < cardW) { x = cardW - pos; y = cardH + margin; }
+        else { pos -= cardW; x = -margin; y = cardH - pos; }
+
+        const ang = Math.atan2(cy - y, cx - x) + (rng() - 0.5) * 0.9;
+        growBranch(x, y, ang, 3 + rng() * 1.5, 0, rng() * 200, Math.round(40 + rng() * 40));
+    }
+
+    // Repartir el crecimiento a lo largo de la canción (igual que las raíces de fondo)
+    const maxT = cardSegs.reduce((m, s) => Math.max(m, s.t), 1);
+    const scale = ROOTS_DONE_AT / maxT;
+    cardSegs.forEach(s => { s.t *= scale; });
+    cardLights.forEach(l => { l.t *= scale; });
+    cardSegs.sort((a, b) => a.t - b.t);
+}
+
+function drawCardSeg(s) {
+    cardBranchCtx.lineCap = 'round';
+    cardBranchCtx.beginPath();
+    cardBranchCtx.moveTo(s.x1, s.y1);
+    cardBranchCtx.lineTo(s.x2, s.y2);
+    cardBranchCtx.strokeStyle = '#6a5064';          // madera (un poco más clara sobre el vidrio)
+    cardBranchCtx.lineWidth = s.w;
+    cardBranchCtx.stroke();
+    cardBranchCtx.strokeStyle = 'rgba(214,170,196,0.5)'; // brillo fino
+    cardBranchCtx.lineWidth = Math.max(0.5, s.w * 0.28);
+    cardBranchCtx.stroke();
+}
+
+function animateCardRoots(now) {
+    requestAnimationFrame(animateCardRoots);
+    if (!cardW || !cardH) return;
+    const p = songProgress();
+
+    // Si se movió la canción hacia atrás, volver a dibujar desde cero
+    if (p < cardDrawnP - 0.002) {
+        cardBranchCtx.clearRect(0, 0, cardW, cardH);
+        cardDrawnIndex = 0;
+    }
+    while (cardDrawnIndex < cardSegs.length && cardSegs[cardDrawnIndex].t <= p) {
+        drawCardSeg(cardSegs[cardDrawnIndex]);
+        cardDrawnIndex++;
+    }
+    cardDrawnP = p;
+
+    cardCtx.clearRect(0, 0, cardW, cardH);
+
+    // Madera
+    cardCtx.save();
+    cardCtx.setTransform(1, 0, 0, 1, 0, 0);
+    cardCtx.drawImage(cardBranch, 0, 0);
+    cardCtx.restore();
+
+    // Luces (mismo titileo y mismo latido con el golpe que las raíces de fondo)
+    cardCtx.globalCompositeOperation = 'lighter';
+    for (const l of cardLights) {
+        if (l.t > p) continue;
+        const age = (p - l.t) * audio.duration;
+        const fade = Math.min(1, age / 1.5);
+        const alpha = Math.min(1, fade * (0.72 + 0.2 * Math.sin(now / 650 + l.phase) + lightPulse * 0.45));
+        const size = l.size * (0.9 + 0.1 * fade) * (1 + lightPulse * 0.3);
+        cardCtx.globalAlpha = alpha;
+        cardCtx.drawImage(lightSprite, l.x - size / 2, l.y - size / 2, size, size);
+    }
+    cardCtx.globalAlpha = 1;
+    cardCtx.globalCompositeOperation = 'source-over';
+}
+
+// Se vuelven a generar si cambia el tamaño de la tarjeta (giro del celular, fuente cargada, etc.)
+let cardResizeTimer;
+function scheduleCardRoots() {
+    clearTimeout(cardResizeTimer);
+    cardResizeTimer = setTimeout(buildCardRoots, 150);
+}
+if ('ResizeObserver' in window) new ResizeObserver(scheduleCardRoots).observe(cardEl);
+window.addEventListener('resize', scheduleCardRoots);
+window.addEventListener('load', buildCardRoots);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(buildCardRoots);
+
+buildCardRoots();
+requestAnimationFrame(animateCardRoots);
+
+
+
+/* =====================================================
+   BARRA DE PROGRESO CON OLAS Y BRILLITOS
+   La onda se mueve sola, crece con la música y con cada golpe,
+   y de la parte ya reproducida salen brillitos que titilan.
+   ===================================================== */
+
+const waveCanvas = document.getElementById('progressWave');
+const waveCtx = waveCanvas.getContext('2d');
+const waveSparks = [];
+const WAVE_PAD = 8;          // margen a cada lado (igual que el recorrido del input)
+const MAX_WAVE_SPARKS = 45;
+let waveW = 0;
+let waveH = 0;
+
+function resizeWave() {
+    const dpr = window.devicePixelRatio || 1;
+    waveW = waveCanvas.clientWidth;
+    waveH = waveCanvas.clientHeight;
+    waveCanvas.width = waveW * dpr;
+    waveCanvas.height = waveH * dpr;
+    waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+if ('ResizeObserver' in window) new ResizeObserver(resizeWave).observe(waveCanvas);
+window.addEventListener('resize', resizeWave);
+resizeWave();
+
+// Brillo en forma de estrellita de 4 puntas
+function drawSparkle(x, y, size, alpha, color) {
+    waveCtx.globalAlpha = alpha;
+    waveCtx.strokeStyle = color;
+    waveCtx.fillStyle = color;
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    waveCtx.moveTo(x - size * 1.8, y);
+    waveCtx.lineTo(x + size * 1.8, y);
+    waveCtx.moveTo(x, y - size * 1.8);
+    waveCtx.lineTo(x, y + size * 1.8);
+    waveCtx.stroke();
+    waveCtx.beginPath();
+    waveCtx.arc(x, y, size * 0.6, 0, Math.PI * 2);
+    waveCtx.fill();
+}
+
+let waveLast = performance.now();
+
+function animateWave(now) {
+    requestAnimationFrame(animateWave);
+    if (!waveW || !waveH) return;
+    const dt = Math.min(0.05, (now - waveLast) / 1000);
+    waveLast = now;
+
+    // Energía de la música (0 a 1) para que la onda crezca con el ritmo
+    let energy = 0;
+    if (analyser && dataArray && !audio.paused) {
+        let sum = 0;
+        const n = Math.floor(dataArray.length * 0.5);
+        for (let i = 0; i < n; i++) sum += dataArray[i];
+        energy = sum / (n * 255);
+    }
+
+    const mid = waveH / 2;
+    const amp = Math.min(mid - 5, 3 + energy * 9 + lightPulse * 3);
+    const x0 = WAVE_PAD;
+    const x1 = waveW - WAVE_PAD;
+    const px = x0 + songProgress() * (x1 - x0);
+
+    const yAt = (x) => {
+        const t = now / 1000;
+        return mid
+            + Math.sin(x * 0.05 + t * 2.4) * amp
+            + Math.sin(x * 0.021 - t * 1.5) * amp * 0.5;
+    };
+
+    waveCtx.clearRect(0, 0, waveW, waveH);
+    waveCtx.lineCap = 'round';
+    waveCtx.lineJoin = 'round';
+
+    // Parte que falta por sonar (tenue)
+    waveCtx.globalAlpha = 1;
+    waveCtx.shadowBlur = 0;
+    waveCtx.strokeStyle = 'rgba(233, 213, 255, 0.22)';
+    waveCtx.lineWidth = 3;
+    waveCtx.beginPath();
+    for (let x = x0; x <= x1; x += 2) {
+        const y = yAt(x);
+        x === x0 ? waveCtx.moveTo(x, y) : waveCtx.lineTo(x, y);
+    }
+    waveCtx.stroke();
+
+    // Parte ya reproducida (degradado morado a rosa con brillo)
+    if (px > x0 + 1) {
+        const grad = waveCtx.createLinearGradient(x0, 0, x1, 0);
+        grad.addColorStop(0, '#a855f7');
+        grad.addColorStop(1, '#ec4899');
+        waveCtx.strokeStyle = grad;
+        waveCtx.shadowColor = '#ec4899';
+        waveCtx.shadowBlur = 10;
+        waveCtx.lineWidth = 4;
+        waveCtx.beginPath();
+        for (let x = x0; x <= px; x += 2) {
+            const y = yAt(x);
+            x === x0 ? waveCtx.moveTo(x, y) : waveCtx.lineTo(x, y);
+        }
+        waveCtx.lineTo(px, yAt(px));
+        waveCtx.stroke();
+        waveCtx.shadowBlur = 0;
+    }
+
+    // Nacen brillitos sobre la parte reproducida (más cerca de la bolita)
+    const playing = !audio.paused;
+    const spawnChance = playing ? 0.5 : 0.08;
+    if (px > x0 + 6 && waveSparks.length < MAX_WAVE_SPARKS && Math.random() < spawnChance) {
+        const x = px - Math.pow(Math.random(), 2) * Math.min(px - x0, 140);
+        waveSparks.push({
+            x,
+            y: yAt(x) + (Math.random() - 0.5) * 6,
+            vy: -4 - Math.random() * 8,
+            life: 0,
+            maxLife: 0.8 + Math.random() * 0.9,
+            size: 1 + Math.random() * 1.6,
+            color: Math.random() < 0.35 ? '#f9a8d4' : '#fdf4ff'
+        });
+    }
+    // Con cada golpe fuerte sale un pequeño estallido desde la bolita
+    if (lightPulse > 0.85 && playing) {
+        for (let k = 0; k < 3 && waveSparks.length < MAX_WAVE_SPARKS; k++) {
+            waveSparks.push({
+                x: px + (Math.random() - 0.5) * 14,
+                y: yAt(px) + (Math.random() - 0.5) * 8,
+                vy: -10 - Math.random() * 10,
+                life: 0,
+                maxLife: 0.6 + Math.random() * 0.5,
+                size: 1.4 + Math.random() * 1.6,
+                color: '#fff'
+            });
+        }
+    }
+
+    // Dibujar y mover los brillitos
+    for (let i = waveSparks.length - 1; i >= 0; i--) {
+        const sp = waveSparks[i];
+        sp.life += dt;
+        if (sp.life >= sp.maxLife) { waveSparks.splice(i, 1); continue; }
+        sp.y += sp.vy * dt;
+        const k = sp.life / sp.maxLife;
+        const alpha = Math.sin(k * Math.PI) * (0.65 + 0.35 * Math.sin(now / 70 + i));
+        drawSparkle(sp.x, sp.y, sp.size, Math.max(0, alpha), sp.color);
+    }
+    waveCtx.globalAlpha = 1;
+
+    // Bolita brillante que sigue la onda
+    const ty = yAt(px);
+    waveCtx.shadowColor = '#ec4899';
+    waveCtx.shadowBlur = 14;
+    waveCtx.fillStyle = '#ec4899';
+    waveCtx.beginPath();
+    waveCtx.arc(px, ty, 7, 0, Math.PI * 2);
+    waveCtx.fill();
+    waveCtx.shadowBlur = 0;
+    waveCtx.fillStyle = '#fff';
+    waveCtx.beginPath();
+    waveCtx.arc(px, ty, 3, 0, Math.PI * 2);
+    waveCtx.fill();
+}
+requestAnimationFrame(animateWave);

@@ -1,0 +1,146 @@
+/* Importar fuentes si no se cargan desde el HTML */
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap');
+
+body {
+    /* Fondo oscuro tipo madera o piedra para contrastar con el papel */
+    background-color: #2b2b2b;
+    background-image: url('https://www.transparenttextures.com/patterns/dark-matter.png'); /* Textura opcional de fondo */
+    font-family: 'MedievalSharp', cursive;
+    color: #3e2723;
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+}
+
+/* El contenedor principal que simula el pergamino */
+.pergamino-container {
+    background-color: #f4e4bc; /* Color base pergamino */
+    /* Textura de papel arrugado */
+    background-image: 
+        linear-gradient(to right, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 20%, rgba(0,0,0,0.05) 100%),
+        url('https://www.transparenttextures.com/patterns/aged-paper.png');
+    max-width: 900px;
+    width: 100%;
+    padding: 40px 60px;
+    box-shadow: 
+        0 0 20px rgba(0,0,0,0.6),
+        inset 0 0 50px rgba(139, 69, 19, 0.3); /* Sombra interior para dar profundidad */
+    border-radius: 5px;
+    position: relative;
+    /* Bordes irregulares simulados */
+    border: 2px solid #d4b886;
+    outline: 1px solid #8b5a2b;
+    outline-offset: -10px;
+}
+
+/* Decoración de esquinas (opcional, usando pseudo-elementos) */
+.pergamino-container::before,
+.pergamino-container::after {
+    content: '';
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    border: 2px solid #8b5a2b;
+    opacity: 0.5;
+}
+.pergamino-container::before {
+    top: 10px;
+    left: 10px;
+    border-right: none;
+    border-bottom: none;
+}
+.pergamino-container::after {
+    bottom: 10px;
+    right: 10px;
+    border-left: none;
+    border-top: none;
+}
+
+/* Encabezado */
+.pergamino-header {
+    text-align: center;
+    border-bottom: 2px solid #8b5a2b;
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+}
+
+.pergamino-header h1 {
+    font-family: 'Cinzel', serif; /* Fuente romana/medieval */
+    font-size: 2.5rem;
+    color: #5d4037;
+    margin: 0;
+    text-shadow: 1px 1px 0px #d4b886;
+    letter-spacing: 2px;
+}
+
+.subtitulo {
+    font-size: 1.2rem;
+    color: #6d4c41;
+    margin-top: 10px;
+    font-style: italic;
+}
+
+/* Secciones */
+.seccion-reglas {
+    margin-bottom: 30px;
+}
+
+.seccion-reglas h2 {
+    font-family: 'Cinzel', serif;
+    font-size: 1.5rem;
+    color: #4e342e;
+    border-bottom: 1px dashed #8b5a2b;
+    padding-bottom: 5px;
+    margin-bottom: 15px;
+}
+
+/* Listas */
+ol {
+    padding-left: 25px;
+    margin: 0;
+}
+
+li {
+    margin-bottom: 8px;
+    line-height: 1.5;
+    font-size: 1.1rem;
+    color: #3e2723;
+    text-align: justify;
+}
+
+/* Estilo para los números de la lista */
+li::marker {
+    font-family: 'Cinzel', serif;
+    font-weight: bold;
+    color: #8b5a2b;
+}
+
+/* Pie de página */
+.pergamino-footer {
+    text-align: center;
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid #8b5a2b;
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: #5d4037;
+}
+
+/* Ajustes responsive para móviles */
+@media (max-width: 600px) {
+    .pergamino-container {
+        padding: 20px;
+        width: 90%;
+    }
+    
+    .pergamino-header h1 {
+        font-size: 1.8rem;
+    }
+    
+    li {
+        font-size: 1rem;
+    }
+}
